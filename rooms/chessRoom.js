@@ -7,6 +7,8 @@ function createInitialState() {
 
 function getPublicState(state) {
   const chess = state.chess;
+  const legalMoves = chess.moves({ verbose: true }).map((move) => ({ from: move.from, to: move.to }));
+
   return {
     fen: chess.fen(),
     turn: chess.turn(), // 'w' or 'b'
@@ -15,7 +17,8 @@ function getPublicState(state) {
     isStalemate: chess.isStalemate(),
     isDraw: chess.isDraw(),
     isGameOver: chess.isGameOver(),
-    history: chess.history()
+    history: chess.history(),
+    legalMoves
   };
 }
 

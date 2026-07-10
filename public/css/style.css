@@ -9,12 +9,13 @@ body {
   background: linear-gradient(135deg, #1e293b, #0f172a);
   color: #f1f5f9;
   min-height: 100vh;
+  overflow-x: hidden;
 }
 
 .container {
-  max-width: 900px;
+  width: min(100%, 1100px);
   margin: 0 auto;
-  padding: 40px 20px;
+  padding: clamp(16px, 3vw, 40px) 16px 40px;
 }
 
 h1 {
@@ -39,8 +40,9 @@ h3 {
   background: #1e293bcc;
   border: 1px solid #334155;
   border-radius: 12px;
-  padding: 24px;
+  padding: clamp(16px, 3vw, 24px);
   margin-bottom: 20px;
+  backdrop-filter: blur(8px);
 }
 
 .hidden {
@@ -87,6 +89,12 @@ button:hover {
   flex-wrap: wrap;
 }
 
+.create-room-buttons button,
+.room-card button,
+.game-header button {
+  min-height: 44px;
+}
+
 .room-list {
   display: flex;
   flex-direction: column;
@@ -128,7 +136,9 @@ button:hover {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   margin-bottom: 10px;
+  flex-wrap: wrap;
 }
 
 .game-header button {
@@ -156,8 +166,10 @@ button:hover {
 
 .chess-board {
   display: grid;
-  grid-template-columns: repeat(8, 62px);
-  grid-template-rows: repeat(8, 62px);
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  width: min(100%, 560px);
+  aspect-ratio: 1;
   border: 4px solid #475569;
   border-radius: 16px;
   overflow: hidden;
@@ -168,12 +180,12 @@ button:hover {
 }
 
 .chess-square {
-  width: 62px;
-  height: 62px;
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 2rem;
+  font-size: clamp(1.3rem, 3vw, 2rem);
   cursor: default;
   user-select: none;
   position: relative;
@@ -199,6 +211,18 @@ button:hover {
   box-shadow: inset 0 0 0 2px rgba(250, 204, 21, 0.35), 0 0 0 1px rgba(250, 204, 21, 0.5);
 }
 
+.chess-square.move-target::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fde68a 0%, #f59e0b 70%, #b45309 100%);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+}
+
 .chess-square .piece-white {
   color: #ffffff;
   text-shadow: 0 1px 2px rgba(0,0,0,0.55), 0 0 3px rgba(255,255,255,0.2);
@@ -216,8 +240,8 @@ button:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: min(78%, 48px);
+  aspect-ratio: 1;
   border-radius: 50%;
   background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.9), rgba(255,255,255,0.08));
   box-shadow: inset 0 2px 4px rgba(255,255,255,0.25), inset 0 -6px 10px rgba(0,0,0,0.25), 0 8px 14px rgba(15, 23, 42, 0.3);
@@ -247,6 +271,54 @@ button:hover {
   color: #cbd5e1;
 }
 
+@media (max-width: 760px) {
+  .container {
+    padding: 16px 12px 24px;
+  }
+
+  .chess-layout,
+  .checkers-layout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .chess-sidebar,
+  .checkers-sidebar {
+    min-width: 0;
+  }
+
+  .chess-board,
+  .checkers-board {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .room-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 520px) {
+  h1 {
+    font-size: 1.7rem;
+  }
+
+  .create-room-buttons {
+    flex-direction: column;
+  }
+
+  .create-room-buttons button,
+  .game-header button {
+    width: 100%;
+  }
+
+  .game-header {
+    align-items: stretch;
+  }
+}
+
 .move-history li {
   margin-bottom: 4px;
 }
@@ -266,8 +338,10 @@ button:hover {
 
 .checkers-board {
   display: grid;
-  grid-template-columns: repeat(10, 48px);
-  grid-template-rows: repeat(10, 48px);
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  grid-template-rows: repeat(10, minmax(0, 1fr));
+  width: min(100%, 540px);
+  aspect-ratio: 1;
   border: 4px solid #475569;
   border-radius: 14px;
   overflow: hidden;
@@ -278,8 +352,8 @@ button:hover {
 }
 
 .checkers-square {
-  width: 48px;
-  height: 48px;
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -322,13 +396,13 @@ button:hover {
 }
 
 .checkers-piece {
-  width: 40px;
-  height: 40px;
+  width: min(78%, 40px);
+  aspect-ratio: 1;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.1rem;
+  font-size: clamp(0.95rem, 2vw, 1.1rem);
   font-weight: bold;
   position: relative;
   box-shadow: inset 0 2px 4px rgba(255,255,255,0.25), inset 0 -6px 10px rgba(0,0,0,0.25), 0 6px 12px rgba(15, 23, 42, 0.35);

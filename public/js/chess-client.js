@@ -84,6 +84,10 @@ window.renderChessRoom = function (payload, socket) {
 
   const isMyTurn = (myRole === 'white' && game.turn === 'w') || (myRole === 'black' && game.turn === 'b');
   const canInteract = (myRole === 'white' || myRole === 'black') && isMyTurn && !game.isGameOver;
+  const legalMoves = Array.isArray(game.legalMoves) ? game.legalMoves : [];
+  const legalDestinations = selectedSquare
+    ? legalMoves.filter((move) => move.from === selectedSquare).map((move) => move.to)
+    : [];
 
   for (let row = 0; row < 8; row++) {
     for (let col = 0; col < 8; col++) {
@@ -110,6 +114,9 @@ window.renderChessRoom = function (payload, socket) {
       }
       if (selectedSquare === sqName) {
         squareEl.classList.add('selected');
+      }
+      if (legalDestinations.includes(sqName)) {
+        squareEl.classList.add('move-target');
       }
 
       squareEl.addEventListener('click', () => {
