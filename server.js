@@ -32,13 +32,10 @@ function getRoomStatePayload(room) {
   if (room.type === 'chess') {
     payload.game = chessRoom.getPublicState(room.state);
   }
-  // checkers/trivia payloads are added in later stages
-  if (room.type === 'chess') {
-    payload.game = chessRoom.getPublicState(room.state);
-  }
   if (room.type === 'checkers') {
     payload.game = checkersRoom.getPublicState(room.state);
   }
+  // trivia payload is added in Stage 4
 
   return payload;
 }
@@ -50,21 +47,45 @@ function broadcastRoomState(roomId) {
   }
 }
 
+function roleForPlayerId(room, playerId) {
+  const entry = room.players.find((p) => p.playerId === playerId);
+  return entry ? entry.role : 'spectator';
+}
+
 io.on('connection', (socket) => {
   console.log('Connected:', socket.id);
 
-  socket.on('lobby:join', ({ name }) => {
+  socket.on('lobby:join', ({ name, playerId }) => {
+    if (!playerId) {
+      socket.emit('error', { message: 'Missing player ID' });
+      return;
+    }
     const safeName = (name || 'Guest').toString().slice(0, 20);
-    roomManager.registerUser(socket.id, safeName);
-    socket.emit('lobby:joined', { id: socket.id, name: safeName });
-    socket.emit('lobby:rooms', roomManager.listRooms());
+    const player = roomManager.registerConnection(socket.id, playerId, safeName);
+
+    socket.emit('lobby:joined', { playerId, name: player.name });
+
+    // Reconnect flow: if this player already has a live room, rejoin it directly.
+    if (player.roomId && roomManager.getRoom(player.roomId)) {
+      const room = roomManager.getRoom(player.roomId);
+      socket.join(room.id);
+      const role = roleForPlayerId(room, playerId);
+      socket.emit('room:joined', { roomId: room.id, type: room.type, role });
+      broadcastRoomState(room.id);
+    } else {
+      socket.emit('lobby:rooms', roomManager.listRooms());
+    }
+
+    broadcastRoomList();
   });
 
   socket.on('lobby:createRoom', ({ type, name }) => {
     try {
-      const room = roomManager.createRoom(type, socket.id, { name });
+      const playerId = roomManager.getPlayerIdForSocket(socket.id);
+      if (!playerId) return;
+      const room = roomManager.createRoom(type, playerId, { name });
       socket.join(room.id);
-      const role = room.players.find((p) => p.id === socket.id)?.role;
+      const role = roleForPlayerId(room, playerId);
       socket.emit('room:joined', { roomId: room.id, type: room.type, role });
       broadcastRoomList();
       broadcastRoomState(room.id);
@@ -74,7 +95,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('lobby:joinRoom', ({ roomId }) => {
-    const result = roomManager.joinRoom(socket.id, roomId);
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    if (!playerId) return;
+    const result = roomManager.joinRoom(playerId, roomId);
     if (result.error) {
       socket.emit('error', { message: result.error });
       return;
@@ -97,8 +120,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:leave', ({ roomId }) => {
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
     socket.leave(roomId);
-    roomManager.leaveRoom(socket.id, roomId);
+    if (playerId) roomManager.leaveRoom(playerId, roomId);
     broadcastRoomList();
     broadcastRoomState(roomId);
   });
@@ -108,7 +132,8 @@ io.on('connection', (socket) => {
     const room = roomManager.getRoom(roomId);
     if (!room || room.type !== 'chess') return;
 
-    const player = room.players.find((p) => p.id === socket.id);
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    const player = room.players.find((p) => p.playerId === playerId);
     if (!player) {
       socket.emit('error', { message: 'You are not a player in this room' });
       return;
@@ -133,7 +158,8 @@ io.on('connection', (socket) => {
     const room = roomManager.getRoom(roomId);
     if (!room || room.type !== 'checkers') return;
 
-    const player = room.players.find((p) => p.id === socket.id);
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    const player = room.players.find((p) => p.playerId === playerId);
     if (!player) {
       socket.emit('error', { message: 'You are not a player in this room' });
       return;
@@ -154,11 +180,11 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
-    const user = roomManager.getUser(socket.id);
-    const roomId = user ? user.roomId : null;
-    roomManager.removeUser(socket.id);
+    roomManager.handleDisconnect(socket.id, (roomId) => {
+      broadcastRoomList();
+      broadcastRoomState(roomId);
+    });
     broadcastRoomList();
-    if (roomId) broadcastRoomState(roomId);
     console.log('Disconnected:', socket.id);
   });
 });

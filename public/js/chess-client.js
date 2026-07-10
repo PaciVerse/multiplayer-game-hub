@@ -9,8 +9,6 @@ const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
 let selectedSquare = null; // e.g. "e2"
 
-// Parses the board portion of a FEN string into an 8x8 array.
-// boardArray[0] = rank 8 (top row as White sees it), boardArray[7] = rank 1
 function parseFenBoard(fen) {
   const boardPart = fen.split(' ')[0];
   const rows = boardPart.split('/');
@@ -38,19 +36,22 @@ function pieceColor(pieceChar) {
   return pieceChar === pieceChar.toUpperCase() ? 'white' : 'black';
 }
 
-window.renderChessRoom = function (payload, socket) {
-  const { roomId, players, status, game } = payload;
-  const myRole = window.currentRoom ? window.currentRoom.role : null;
-  const flipped = myRole === 'black'; // black players see the board flipped
+function nameWithStatus(playerEntry, fallback) {
+  if (!playerEntry) return fallback;
+  return playerEntry.connected === false ? `${playerEntry.name} (disconnected)` : playerEntry.name;
+}
 
-  // ---- Sidebar: player names ----
+window.renderChessRoom = function (payload, socket) {
+  const { roomId, players, game } = payload;
+  const myRole = window.currentRoom ? window.currentRoom.role : null;
+  const flipped = myRole === 'black';
+
   const whitePlayer = players.find((p) => p.role === 'white');
   const blackPlayer = players.find((p) => p.role === 'black');
-  document.getElementById('chessWhiteName').textContent = whitePlayer ? whitePlayer.name : 'waiting...';
-  document.getElementById('chessBlackName').textContent = blackPlayer ? blackPlayer.name : 'waiting...';
+  document.getElementById('chessWhiteName').textContent = nameWithStatus(whitePlayer, 'waiting...');
+  document.getElementById('chessBlackName').textContent = nameWithStatus(blackPlayer, 'waiting...');
   document.getElementById('chessYourRole').textContent = myRole === 'spectator' ? 'Spectator' : (myRole || '-');
 
-  // ---- Status message ----
   const statusEl = document.getElementById('chessStatus');
   if (players.length < 2) {
     statusEl.textContent = 'Waiting for a second player to join...';
@@ -67,7 +68,6 @@ window.renderChessRoom = function (payload, socket) {
     statusEl.textContent = `${game.turn === 'w' ? 'White' : 'Black'} to move.`;
   }
 
-  // ---- Move history ----
   const historyEl = document.getElementById('chessHistory');
   historyEl.innerHTML = '';
   game.history.forEach((move) => {
@@ -77,7 +77,6 @@ window.renderChessRoom = function (payload, socket) {
   });
   historyEl.scrollTop = historyEl.scrollHeight;
 
-  // ---- Board ----
   const board = parseFenBoard(game.fen);
   const boardEl = document.getElementById('chessBoard');
   boardEl.innerHTML = '';
@@ -109,12 +108,8 @@ window.renderChessRoom = function (payload, socket) {
         squareEl.appendChild(span);
       }
 
-      if (canInteract) {
-        squareEl.classList.add('selectable');
-      }
-      if (selectedSquare === sqName) {
-        squareEl.classList.add('selected');
-      }
+      if (canInteract) squareEl.classList.add('selectable');
+      if (selectedSquare === sqName) squareEl.classList.add('selected');
       if (legalDestinations.includes(sqName)) {
         squareEl.classList.add('move-target');
         const marker = document.createElement('span');
@@ -137,7 +132,6 @@ function handleSquareClick(sqName, pieceChar, canInteract, myRole, roomId, socke
   const clickedColor = pieceColor(pieceChar);
 
   if (!selectedSquare) {
-    // Nothing selected yet — only allow selecting your own piece
     if (clickedColor === myRole) {
       selectedSquare = sqName;
       requestRerender(roomId, socket);
@@ -146,20 +140,17 @@ function handleSquareClick(sqName, pieceChar, canInteract, myRole, roomId, socke
   }
 
   if (selectedSquare === sqName) {
-    // Clicked the same square again — deselect
     selectedSquare = null;
     requestRerender(roomId, socket);
     return;
   }
 
   if (clickedColor === myRole) {
-    // Clicked a different piece of your own color — switch selection
     selectedSquare = sqName;
     requestRerender(roomId, socket);
     return;
   }
 
-  // Attempt the move (auto-queen promotion for simplicity)
   const from = selectedSquare;
   const to = sqName;
   selectedSquare = null;
@@ -169,8 +160,3 @@ function handleSquareClick(sqName, pieceChar, canInteract, myRole, roomId, socke
 function requestRerender(roomId, socket) {
   socket.emit('room:getState', { roomId });
 }
-
-// Show a brief alert if the server rejects our move
-document.addEventListener('DOMContentLoaded', () => {
-  // socket is defined globally in main.js, loaded before this file
-});

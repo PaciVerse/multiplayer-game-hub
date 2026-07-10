@@ -5,15 +5,20 @@
 
 let checkersSelected = null; // { row, col }
 
+function nameWithStatus(playerEntry, fallback) {
+  if (!playerEntry) return fallback;
+  return playerEntry.connected === false ? `${playerEntry.name} (disconnected)` : playerEntry.name;
+}
+
 window.renderCheckersRoom = function (payload, socket) {
   const { roomId, players, game } = payload;
   const myRole = window.currentRoom ? window.currentRoom.role : null;
-  const flipped = myRole === 'red';
+  const flipped = myRole === 'red'; // red sees the board flipped so their pieces are at the bottom
 
   const redPlayer = players.find((p) => p.role === 'red');
   const blackPlayer = players.find((p) => p.role === 'black');
-  document.getElementById('checkersRedName').textContent = redPlayer ? redPlayer.name : 'waiting...';
-  document.getElementById('checkersBlackName').textContent = blackPlayer ? blackPlayer.name : 'waiting...';
+  document.getElementById('checkersRedName').textContent = nameWithStatus(redPlayer, 'waiting...');
+  document.getElementById('checkersBlackName').textContent = nameWithStatus(blackPlayer, 'waiting...');
   document.getElementById('checkersYourRole').textContent = myRole === 'spectator' ? 'Spectator' : (myRole || '-');
 
   const statusEl = document.getElementById('checkersStatus');
@@ -27,7 +32,6 @@ window.renderCheckersRoom = function (payload, socket) {
     statusEl.textContent = `${game.turn === 'red' ? 'Red' : 'Black'} to move.`;
   }
 
-  // Reset stale selection if it's no longer valid as a "from" square.
   const validFromSquares = new Set(game.legalNextMoves.map((m) => `${m.from.row},${m.from.col}`));
   if (game.mustContinueFrom) {
     checkersSelected = { row: game.mustContinueFrom.row, col: game.mustContinueFrom.col };

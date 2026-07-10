@@ -1,6 +1,18 @@
 // public/js/main.js
 const socket = io();
 
+// ----- Persistent player identity (survives refresh) -----
+function getOrCreatePlayerId() {
+  let id = localStorage.getItem('playerId');
+  if (!id) {
+    id = (crypto.randomUUID ? crypto.randomUUID() : 'player-' + Date.now() + '-' + Math.random().toString(16).slice(2));
+    localStorage.setItem('playerId', id);
+  }
+  return id;
+}
+
+const myPlayerId = getOrCreatePlayerId();
+
 // ----- Element references -----
 const nameEntry = document.getElementById('nameEntry');
 const nameInput = document.getElementById('nameInput');
@@ -11,9 +23,9 @@ const createBtns = document.querySelectorAll('.create-btn');
 
 const allViews = ['nameEntry', 'lobbyPanel', 'chessPanel', 'checkersPanel', 'triviaPanel'];
 
-// currentRoom holds { roomId, type, role } once we've joined a room
 window.currentRoom = null;
 window.mySocketId = null;
+window.myPlayerId = myPlayerId;
 
 function showView(viewId) {
   allViews.forEach((id) => {
@@ -22,19 +34,33 @@ function showView(viewId) {
   });
 }
 
-// ----- Name entry / lobby join -----
+function joinLobby(name) {
+  socket.emit('lobby:join', { name, playerId: myPlayerId });
+}
+
 joinLobbyBtn.addEventListener('click', () => {
   const name = nameInput.value.trim() || 'Guest';
-  socket.emit('lobby:join', { name });
+  localStorage.setItem('playerName', name);
+  joinLobby(name);
 });
 
 nameInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') joinLobbyBtn.click();
 });
 
-socket.on('lobby:joined', ({ id, name }) => {
-  window.mySocketId = id;
-  localStorage.setItem('playerName', name);
+// If we already have a saved name from before (e.g. this is a refresh),
+// auto-join right away instead of making the person retype their name.
+const savedName = localStorage.getItem('playerName');
+if (savedName) {
+  nameInput.value = savedName;
+  joinLobby(savedName);
+}
+
+socket.on('lobby:joined', () => {
+  window.mySocketId = socket.id;
+  // If we were mid-game, the server will follow this immediately with a
+  // room:joined event that switches the view to the right game panel.
+  // Otherwise, stay/land on the lobby.
   showView('lobbyPanel');
 });
 
@@ -95,7 +121,7 @@ socket.on('lobby:rooms', (rooms) => {
   });
 });
 
-// ----- Entering a room -----
+// ----- Entering a room (covers both a fresh join AND automatic reconnect) -----
 socket.on('room:joined', ({ roomId, type, role }) => {
   window.currentRoom = { roomId, type, role };
 
@@ -107,19 +133,24 @@ socket.on('room:joined', ({ roomId, type, role }) => {
     showView('checkersPanel');
     document.getElementById('checkersRoomId').textContent = roomId;
   }
+  if (type === 'trivia') {
+    showView('triviaPanel');
+    const triviaRoomIdEl = document.getElementById('triviaRoomId');
+    if (triviaRoomIdEl) triviaRoomIdEl.textContent = roomId;
+  }
 
   socket.emit('room:getState', { roomId });
 });
 
-// ----- Generic room state dispatcher -----
-// Each game-specific client file (chess-client.js, etc.) listens for this
-// and only reacts when payload.type matches its own game.
 socket.on('room:state', (payload) => {
   if (payload.type === 'chess' && window.renderChessRoom) {
     window.renderChessRoom(payload, socket);
   }
   if (payload.type === 'checkers' && window.renderCheckersRoom) {
     window.renderCheckersRoom(payload, socket);
+  }
+  if (payload.type === 'trivia' && window.renderTriviaRoom) {
+    window.renderTriviaRoom(payload, socket);
   }
 });
 
@@ -137,3 +168,5 @@ function leaveCurrentRoom() {
 
 document.getElementById('chessLeaveBtn').addEventListener('click', leaveCurrentRoom);
 document.getElementById('checkersLeaveBtn').addEventListener('click', leaveCurrentRoom);
+const triviaLeaveBtn = document.getElementById('triviaLeaveBtn');
+if (triviaLeaveBtn) triviaLeaveBtn.addEventListener('click', leaveCurrentRoom);

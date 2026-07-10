@@ -3,34 +3,62 @@ const chessRoom = require('./chessRoom');
 const checkersRoom = require('./checkersRoom');
 const triviaRoom = require('./triviaRoom');
 
+const DISCONNECT_GRACE_MS = 5 * 60 * 1000; // 5 minutes to reconnect before losing your seat
+
 class RoomManager {
   constructor() {
-    // roomId -> room object
-    this.rooms = new Map();
-    // socketId -> { name, roomId }
-    this.users = new Map();
+    this.rooms = new Map(); // roomId -> room
+    this.players = new Map(); // playerId -> { name, roomId, socketId, disconnectTimer }
+    this.socketToPlayerId = new Map(); // socketId -> playerId
     this.roomCounter = 1;
   }
 
-  registerUser(socketId, name) {
-    this.users.set(socketId, { name, roomId: null });
-  }
-
-  getUser(socketId) {
-    return this.users.get(socketId);
-  }
-
-  removeUser(socketId) {
-    const user = this.users.get(socketId);
-    if (user && user.roomId) {
-      this.leaveRoom(socketId, user.roomId);
+  // Called whenever a socket sends lobby:join. Creates or reuses the
+  // persistent player record identified by playerId (this survives refresh
+  // because the client stores playerId in localStorage).
+  registerConnection(socketId, playerId, name) {
+    let player = this.players.get(playerId);
+    if (!player) {
+      player = { name, roomId: null, socketId, disconnectTimer: null };
+      this.players.set(playerId, player);
+    } else {
+      if (name) player.name = name;
+      player.socketId = socketId;
+      if (player.disconnectTimer) {
+        clearTimeout(player.disconnectTimer);
+        player.disconnectTimer = null;
+      }
     }
-    this.users.delete(socketId);
+    this.socketToPlayerId.set(socketId, playerId);
+
+    // If they already had a live room from before the refresh, mark them
+    // reconnected inside that room's player/spectator list.
+    if (player.roomId) {
+      this.setConnected(player.roomId, playerId, true);
+    }
+
+    return player;
   }
 
-  createRoom(type, hostSocketId, options = {}) {
+  getPlayerIdForSocket(socketId) {
+    return this.socketToPlayerId.get(socketId);
+  }
+
+  getPlayer(playerId) {
+    return this.players.get(playerId);
+  }
+
+  setConnected(roomId, playerId, connected) {
+    const room = this.rooms.get(roomId);
+    if (!room) return;
+    const entry =
+      room.players.find((p) => p.playerId === playerId) ||
+      room.spectators.find((p) => p.playerId === playerId);
+    if (entry) entry.connected = connected;
+  }
+
+  createRoom(type, hostPlayerId, options = {}) {
     const id = `room-${this.roomCounter++}`;
-    const hostUser = this.getUser(hostSocketId);
 
     let state;
     let maxPlayers;
@@ -42,7 +70,7 @@ class RoomManager {
       maxPlayers = 2;
     } else if (type === 'trivia') {
       state = triviaRoom.createInitialState(options);
-      maxPlayers = 20; // effectively unlimited for our purposes
+      maxPlayers = 20; // trivia supports anywhere from 2 up to 6+ players
     } else {
       throw new Error('Unknown game type: ' + type);
     }
@@ -51,16 +79,16 @@ class RoomManager {
       id,
       type,
       name: options.name || `${type}-${id}`,
-      hostId: hostSocketId,
-      players: [], // array of { id, name, role }
-      spectators: [], // array of { id, name }
+      hostId: hostPlayerId,
+      players: [], // { playerId, name, role, connected }
+      spectators: [], // { playerId, name, connected }
       maxPlayers,
       state,
       status: 'waiting' // waiting | playing | finished
     };
 
     this.rooms.set(id, room);
-    this.joinRoom(hostSocketId, id);
+    this.joinRoom(hostPlayerId, id);
     return room;
   }
 
@@ -80,25 +108,36 @@ class RoomManager {
     }));
   }
 
-  joinRoom(socketId, roomId) {
+  joinRoom(playerId, roomId) {
     const room = this.rooms.get(roomId);
-    const user = this.users.get(socketId);
-    if (!room || !user) return { error: 'Room or user not found' };
+    const player = this.players.get(playerId);
+    if (!room || !player) return { error: 'Room or player not found' };
 
-    // Leave any previous room first
-    if (user.roomId && user.roomId !== roomId) {
-      this.leaveRoom(socketId, user.roomId);
+    // Already seated in this exact room (e.g. reconnect race) — just confirm.
+    const existingSeat =
+      room.players.find((p) => p.playerId === playerId) ||
+      room.spectators.find((p) => p.playerId === playerId);
+    if (existingSeat) {
+      existingSeat.connected = true;
+      player.roomId = roomId;
+      const role = room.players.find((p) => p.playerId === playerId)?.role || 'spectator';
+      return { room, role };
+    }
+
+    // Leave any different previous room first.
+    if (player.roomId && player.roomId !== roomId) {
+      this.leaveRoom(playerId, player.roomId);
     }
 
     let role = 'spectator';
     if (room.players.length < room.maxPlayers) {
       role = this.assignPlayerRole(room);
-      room.players.push({ id: socketId, name: user.name, role });
+      room.players.push({ playerId, name: player.name, role, connected: true });
     } else {
-      room.spectators.push({ id: socketId, name: user.name });
+      room.spectators.push({ playerId, name: player.name, connected: true });
     }
 
-    user.roomId = roomId;
+    player.roomId = roomId;
 
     if (room.type !== 'trivia' && room.players.length === room.maxPlayers) {
       room.status = 'playing';
@@ -116,22 +155,48 @@ class RoomManager {
       const hasRed = room.players.some((p) => p.role === 'red');
       return hasRed ? 'black' : 'red';
     }
-    // trivia: everyone is just "player"
     return 'player';
   }
 
-  leaveRoom(socketId, roomId) {
+  leaveRoom(playerId, roomId) {
     const room = this.rooms.get(roomId);
     if (!room) return;
 
-    room.players = room.players.filter((p) => p.id !== socketId);
-    room.spectators = room.spectators.filter((s) => s.id !== socketId);
+    room.players = room.players.filter((p) => p.playerId !== playerId);
+    room.spectators = room.spectators.filter((s) => s.playerId !== playerId);
 
-    const user = this.users.get(socketId);
-    if (user) user.roomId = null;
+    const player = this.players.get(playerId);
+    if (player) player.roomId = null;
 
     if (room.players.length === 0 && room.spectators.length === 0) {
       this.rooms.delete(roomId);
+    }
+  }
+
+  // Called on socket disconnect. Does NOT immediately remove the player from
+  // their room — keeps their seat and the game state intact for a grace
+  // period so a refresh or brief connection drop doesn't cost them their spot.
+  handleDisconnect(socketId, onGraceExpired) {
+    const playerId = this.socketToPlayerId.get(socketId);
+    this.socketToPlayerId.delete(socketId);
+    if (!playerId) return;
+
+    const player = this.players.get(playerId);
+    if (!player) return;
+
+    player.socketId = null;
+
+    if (player.roomId) {
+      this.setConnected(player.roomId, playerId, false);
+
+      player.disconnectTimer = setTimeout(() => {
+        const roomId = player.roomId;
+        this.leaveRoom(playerId, roomId);
+        this.players.delete(playerId);
+        if (roomId) onGraceExpired(roomId);
+      }, DISCONNECT_GRACE_MS);
+    } else {
+      this.players.delete(playerId);
     }
   }
 }
