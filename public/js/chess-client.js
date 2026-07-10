@@ -117,6 +117,9 @@ window.renderChessRoom = function (payload, socket) {
       }
       if (legalDestinations.includes(sqName)) {
         squareEl.classList.add('move-target');
+        const marker = document.createElement('span');
+        marker.className = 'move-marker';
+        squareEl.appendChild(marker);
       }
 
       squareEl.addEventListener('click', () => {
