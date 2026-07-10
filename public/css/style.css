@@ -6,8 +6,10 @@
 
 body {
   font-family: 'Segoe UI', Arial, sans-serif;
-  background: linear-gradient(135deg, #1e293b, #0f172a);
-  color: #f1f5f9;
+  background:
+    radial-gradient(circle at top left, rgba(255,255,255,0.12), transparent 28%),
+    linear-gradient(135deg, #3b2415 0%, #1a0f0a 45%, #080403 100%);
+  color: #f7efe3;
   min-height: 100vh;
   overflow-x: hidden;
 }
@@ -170,13 +172,29 @@ button:hover {
   grid-template-rows: repeat(8, minmax(0, 1fr));
   width: min(100%, 560px);
   aspect-ratio: 1;
-  border: 4px solid #475569;
-  border-radius: 16px;
+  border: 6px solid #5a3419;
+  border-radius: 18px;
   overflow: hidden;
   flex-shrink: 0;
-  box-shadow: 0 20px 50px rgba(2, 6, 23, 0.45);
-  background: linear-gradient(145deg, #334155, #1e293b);
-  padding: 6px;
+  box-shadow:
+    0 18px 45px rgba(0, 0, 0, 0.45),
+    inset 0 2px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -10px 25px rgba(0, 0, 0, 0.25);
+  background:
+    radial-gradient(circle at top left, rgba(255,255,255,0.16), transparent 30%),
+    repeating-linear-gradient(90deg, rgba(126,74,29,0.2) 0 2px, rgba(90,52,25,0.2) 2px 6px),
+    linear-gradient(145deg, #8f5e2f 0%, #6b401d 30%, #3d2310 100%);
+  padding: 8px;
+  transform: perspective(1200px) rotateX(3deg);
+  position: relative;
+}
+
+.chess-board::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.16), transparent 35%, rgba(0,0,0,0.08) 100%);
+  pointer-events: none;
 }
 
 .chess-square {
@@ -190,15 +208,16 @@ button:hover {
   user-select: none;
   position: relative;
   border-radius: 8px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.2);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
 .chess-square.light {
-  background: linear-gradient(145deg, #f8fafc, #e2e8f0);
+  background: linear-gradient(145deg, #f7e2b2 0%, #d8b17a 55%, #b8844d 100%);
 }
 
 .chess-square.dark {
-  background: linear-gradient(145deg, #7c8aa0, #475569);
+  background: linear-gradient(145deg, #7a4a23 0%, #4f2f16 60%, #2f180d 100%);
 }
 
 .chess-square.selectable {
@@ -228,18 +247,6 @@ button:hover {
   pointer-events: none;
 }
 
-.chess-square .piece-white {
-  color: #ffffff;
-  text-shadow: 0 1px 2px rgba(0,0,0,0.55), 0 0 3px rgba(255,255,255,0.2);
-  filter: drop-shadow(0 3px 3px rgba(0,0,0,0.35));
-}
-
-.chess-square .piece-black {
-  color: #111111;
-  text-shadow: 0 1px 1px rgba(255,255,255,0.25), 0 2px 3px rgba(0,0,0,0.35);
-  filter: drop-shadow(0 3px 3px rgba(0,0,0,0.25));
-}
-
 .chess-square .piece-white,
 .chess-square .piece-black {
   display: inline-flex;
@@ -248,13 +255,46 @@ button:hover {
   width: min(78%, 48px);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.9), rgba(255,255,255,0.08));
-  box-shadow: inset 0 2px 4px rgba(255,255,255,0.25), inset 0 -6px 10px rgba(0,0,0,0.25), 0 8px 14px rgba(15, 23, 42, 0.3);
+  position: relative;
   transform: translateY(-1px);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.chess-square .piece-white {
+  color: #2e2416;
+  text-shadow: 0 1px 1px rgba(255,255,255,0.45), 0 1px 3px rgba(0,0,0,0.35);
+  background:
+    radial-gradient(circle at 30% 25%, #fffdf7 0%, #f6ebc8 30%, #d4b47a 65%, #9a7549 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,0.5),
+    inset 0 -5px 8px rgba(0,0,0,0.18),
+    0 7px 12px rgba(15, 23, 42, 0.22);
 }
 
 .chess-square .piece-black {
-  background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.25), rgba(255,255,255,0.04));
+  color: #f4efe6;
+  text-shadow: 0 1px 1px rgba(255,255,255,0.16), 0 2px 3px rgba(0,0,0,0.45);
+  background:
+    radial-gradient(circle at 30% 25%, #b4a79a 0%, #6c5a4a 34%, #2d221b 70%, #090605 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,0.16),
+    inset 0 -5px 8px rgba(0,0,0,0.22),
+    0 7px 12px rgba(2, 6, 23, 0.28);
+}
+
+.chess-square .piece-white::before,
+.chess-square .piece-black::before {
+  content: '';
+  position: absolute;
+  inset: 3px 4px 10px 3px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, rgba(255,255,255,0.35), transparent 60%);
+  pointer-events: none;
+}
+
+.chess-square .piece-white:hover,
+.chess-square .piece-black:hover {
+  transform: translateY(-3px) scale(1.03);
 }
 
 .chess-sidebar {
@@ -347,13 +387,29 @@ button:hover {
   grid-template-rows: repeat(10, minmax(0, 1fr));
   width: min(100%, 540px);
   aspect-ratio: 1;
-  border: 4px solid #475569;
-  border-radius: 14px;
+  border: 6px solid #5a3419;
+  border-radius: 18px;
   overflow: hidden;
   flex-shrink: 0;
-  box-shadow: 0 18px 45px rgba(2, 6, 23, 0.45);
-  background: linear-gradient(145deg, #334155, #1e293b);
-  padding: 6px;
+  box-shadow:
+    0 18px 45px rgba(0, 0, 0, 0.45),
+    inset 0 2px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -10px 25px rgba(0, 0, 0, 0.25);
+  background:
+    radial-gradient(circle at top left, rgba(255,255,255,0.16), transparent 30%),
+    repeating-linear-gradient(90deg, rgba(126,74,29,0.2) 0 2px, rgba(90,52,25,0.2) 2px 6px),
+    linear-gradient(145deg, #8f5e2f 0%, #6b401d 30%, #3d2310 100%);
+  padding: 8px;
+  transform: perspective(1200px) rotateX(3deg);
+  position: relative;
+}
+
+.checkers-board::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.16), transparent 35%, rgba(0,0,0,0.08) 100%);
+  pointer-events: none;
 }
 
 .checkers-square {
@@ -365,15 +421,16 @@ button:hover {
   position: relative;
   user-select: none;
   border-radius: 6px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.2);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
 .checkers-square.light {
-  background: linear-gradient(145deg, #f8fafc, #e2e8f0);
+  background: linear-gradient(145deg, #f7e2b2 0%, #d8b17a 55%, #b8844d 100%);
 }
 
 .checkers-square.dark {
-  background: linear-gradient(145deg, #64748b, #475569);
+  background: linear-gradient(145deg, #7a4a23 0%, #4f2f16 60%, #2f180d 100%);
 }
 
 .checkers-square.selected {
@@ -410,32 +467,50 @@ button:hover {
   font-size: clamp(0.95rem, 2vw, 1.1rem);
   font-weight: bold;
   position: relative;
-  box-shadow: inset 0 2px 4px rgba(255,255,255,0.25), inset 0 -6px 10px rgba(0,0,0,0.25), 0 6px 12px rgba(15, 23, 42, 0.35);
   transform: translateY(-1px);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .checkers-piece:hover {
   transform: translateY(-3px) scale(1.03);
-  box-shadow: inset 0 2px 4px rgba(255,255,255,0.25), inset 0 -6px 10px rgba(0,0,0,0.25), 0 10px 16px rgba(15, 23, 42, 0.4);
+}
+
+.checkers-piece::before {
+  content: '';
+  position: absolute;
+  inset: 3px 4px 10px 3px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, rgba(255,255,255,0.3), transparent 60%);
+  pointer-events: none;
 }
 
 .checkers-piece::after {
   content: '';
   position: absolute;
-  inset: 4px;
+  inset: 2px;
   border-radius: 50%;
   border: 1px solid rgba(255,255,255,0.16);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
 }
 
 .checkers-piece.piece-red {
-  background: radial-gradient(circle at 30% 25%, #fda4af 0%, #fb7185 35%, #e11d48 70%, #be123c 100%);
-  color: #fff;
+  color: #fffdf9;
+  background:
+    radial-gradient(circle at 30% 25%, #ffd1d8 0%, #ff9aa6 30%, #c84753 65%, #7b1c2b 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,0.24),
+    inset 0 -6px 8px rgba(0,0,0,0.2),
+    0 7px 12px rgba(15, 23, 42, 0.24);
 }
 
 .checkers-piece.piece-black {
-  background: radial-gradient(circle at 30% 25%, #d1d5db 0%, #6b7280 35%, #374151 70%, #111827 100%);
-  color: #fff;
+  color: #f4efe6;
+  background:
+    radial-gradient(circle at 30% 25%, #b7a89b 0%, #6b5345 34%, #2d221b 72%, #080606 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,0.16),
+    inset 0 -6px 8px rgba(0,0,0,0.22),
+    0 7px 12px rgba(2, 6, 23, 0.28);
 }
 
 .checkers-piece.piece-red .king-mark,
