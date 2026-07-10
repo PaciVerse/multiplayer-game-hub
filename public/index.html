@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Game Hub</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>🎮 Multiplayer Game Hub</h1>
+
+    <div id="nameEntry" class="panel">
+      <label for="nameInput">Enter your name:</label>
+      <input type="text" id="nameInput" maxlength="20" placeholder="Your name" />
+      <button id="joinLobbyBtn">Join Lobby</button>
+    </div>
+
+    <div id="lobbyPanel" class="panel hidden">
+      <h2>Create a Room</h2>
+      <div class="create-room-buttons">
+        <button class="create-btn" data-type="chess">♟️ New Chess Room</button>
+        <button class="create-btn" data-type="checkers">🔴 New Checkers Room</button>
+        <button class="create-btn" data-type="trivia">❓ New Trivia Room</button>
+      </div>
+
+      <h2>Active Rooms</h2>
+      <div id="roomList" class="room-list">
+        <p class="empty-msg">No rooms yet. Create one above!</p>
+      </div>
+    </div>
+
+    <div id="chessPanel" class="panel hidden">
+      <div class="game-header">
+        <h2>Chess — <span id="chessRoomId"></span></h2>
+        <button id="chessLeaveBtn">Leave Room</button>
+      </div>
+      <div id="chessStatus" class="game-status"></div>
+      <div class="chess-layout">
+        <div id="chessBoard" class="chess-board"></div>
+        <div class="chess-sidebar">
+          <div class="player-info">
+            <p><strong>White:</strong> <span id="chessWhiteName">waiting...</span></p>
+            <p><strong>Black:</strong> <span id="chessBlackName">waiting...</span></p>
+            <p><strong>You are:</strong> <span id="chessYourRole">-</span></p>
+          </div>
+          <h3>Move History</h3>
+          <ol id="chessHistory" class="move-history"></ol>
+        </div>
+      </div>
+    </div>
+    
+    <div id="checkersPanel" class="panel hidden">
+      <div class="game-header">
+        <h2>Checkers — <span id="checkersRoomId"></span></h2>
+        <button id="checkersLeaveBtn">Leave Room</button>
+      </div>
+      <div id="checkersStatus" class="game-status"></div>
+      <div class="chess-layout">
+        <div id="checkersBoard" class="chess-board"></div>
+        <div class="chess-sidebar">
+          <div class="player-info">
+            <p><strong>Red:</strong> <span id="checkersRedName">waiting...</span></p>
+            <p><strong>Black:</strong> <span id="checkersBlackName">waiting...</span></p>
+            <p><strong>You are:</strong> <span id="checkersYourRole">-</span></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/main.js"></script>
+  <script src="/js/chess-client.js"></script>
+  <script src="/js/checkers-client.js"></script>
+</body>
+</html>
