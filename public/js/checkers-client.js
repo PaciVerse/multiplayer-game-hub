@@ -60,7 +60,12 @@ window.renderCheckersRoom = function (payload, socket) {
       if (piece) {
         const pieceEl = document.createElement('div');
         pieceEl.className = `checkers-piece piece-${piece.color}`;
-        pieceEl.textContent = piece.king ? '♛' : '';
+        if (piece.king) {
+          const crown = document.createElement('span');
+          crown.className = 'king-mark';
+          crown.textContent = '♛';
+          pieceEl.appendChild(crown);
+        }
         squareEl.appendChild(pieceEl);
       }
 
