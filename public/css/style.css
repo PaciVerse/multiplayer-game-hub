@@ -226,6 +226,58 @@ button:hover {
 }
 
 /* ---- Checkers pieces ---- */
+.checkers-layout {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.checkers-sidebar {
+  min-width: 200px;
+  flex: 1;
+}
+
+.checkers-square {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  user-select: none;
+}
+
+.checkers-square.light {
+  background: #e2e8f0;
+}
+
+.checkers-square.dark {
+  background: #64748b;
+}
+
+.checkers-square.selected {
+  outline: 3px solid #facc15;
+  outline-offset: -3px;
+}
+
+.checkers-square.selectable-piece {
+  cursor: pointer;
+}
+
+.checkers-square.valid-destination {
+  cursor: pointer;
+}
+
+.checkers-square.valid-destination::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(250, 204, 21, 0.85);
+}
+
 .checkers-piece {
   width: 40px;
   height: 40px;
@@ -246,35 +298,6 @@ button:hover {
 .checkers-piece.piece-black {
   background: radial-gradient(circle at 35% 30%, #4b5563, #111827);
   color: #fff;
-}
-
-.chess-square.dark-playable {
-  cursor: default;
-}
-
-.chess-square.selectable-piece {
-  cursor: pointer;
-}
-
-.chess-square.valid-destination {
-  cursor: pointer;
-}
-
-.chess-square.valid-destination::after {
-  content: '';
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: rgba(250, 204, 21, 0.85);
-}
-
-.checkers-square.light {
-  background: #e2e8f0;
-}
-
-.checkers-square.dark {
-  background: #64748b;
 }
 
 .checkers-board {

@@ -8,7 +8,7 @@ let checkersSelected = null; // { row, col }
 window.renderCheckersRoom = function (payload, socket) {
   const { roomId, players, game } = payload;
   const myRole = window.currentRoom ? window.currentRoom.role : null;
-  const flipped = myRole === 'black';
+  const flipped = myRole === 'red';
 
   const redPlayer = players.find((p) => p.role === 'red');
   const blackPlayer = players.find((p) => p.role === 'black');
