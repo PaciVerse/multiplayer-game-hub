@@ -20,20 +20,58 @@ const joinLobbyBtn = document.getElementById('joinLobbyBtn');
 const lobbyPanel = document.getElementById('lobbyPanel');
 const roomList = document.getElementById('roomList');
 const createBtns = document.querySelectorAll('.create-btn');
+const homePanel = document.getElementById('homePanel');
+const playBtn = document.getElementById('playBtn');
 
+// homePanel lives outside .container and is toggled separately via its own
+// 'visible' class; the rest of the views live inside .container and use 'hidden'.
 const allViews = ['nameEntry', 'lobbyPanel', 'chessPanel', 'checkersPanel', 'triviaPanel'];
 
 window.currentRoom = null;
 window.mySocketId = null;
 window.myPlayerId = myPlayerId;
 
+function showHome() {
+  homePanel.classList.remove('home-hidden');
+  allViews.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+}
+
 function showView(viewId) {
+  homePanel.classList.add('home-hidden');
   allViews.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', id !== viewId);
   });
 }
 
+playBtn.addEventListener('click', () => {
+  showView('nameEntry');
+});
+
+// ----- Simple floating particle background for the home screen -----
+function spawnParticles() {
+  const container = document.getElementById('homeParticles');
+  if (!container) return;
+  const count = 30;
+  for (let i = 0; i < count; i++) {
+    const dot = document.createElement('span');
+    dot.className = 'home-particle';
+    dot.style.left = Math.random() * 100 + '%';
+    dot.style.animationDelay = (Math.random() * 12).toFixed(2) + 's';
+    dot.style.animationDuration = (10 + Math.random() * 10).toFixed(2) + 's';
+    dot.style.opacity = (0.2 + Math.random() * 0.5).toFixed(2);
+    const size = 2 + Math.random() * 3;
+    dot.style.width = size + 'px';
+    dot.style.height = size + 'px';
+    container.appendChild(dot);
+  }
+}
+spawnParticles();
+
+// ----- Name entry / lobby join -----
 function joinLobby(name) {
   socket.emit('lobby:join', { name, playerId: myPlayerId });
 }
@@ -49,7 +87,9 @@ nameInput.addEventListener('keydown', (e) => {
 });
 
 // If we already have a saved name from before (e.g. this is a refresh),
-// auto-join right away instead of making the person retype their name.
+// auto-join right away — this also lets an in-progress game reclaim its
+// seat immediately via the room:joined event below, bypassing the home
+// screen entirely so a refresh doesn't kick you out of a live match.
 const savedName = localStorage.getItem('playerName');
 if (savedName) {
   nameInput.value = savedName;
@@ -58,10 +98,6 @@ if (savedName) {
 
 socket.on('lobby:joined', () => {
   window.mySocketId = socket.id;
-  // If we were mid-game, the server will follow this immediately with a
-  // room:joined event that switches the view to the right game panel.
-  // Otherwise, stay/land on the lobby.
-  showView('lobbyPanel');
 });
 
 socket.on('chess:moveError', ({ message }) => {
@@ -82,6 +118,21 @@ socket.on('checkers:moveError', ({ message }) => {
     statusEl.textContent = `⚠️ ${message}`;
     setTimeout(() => {
       statusEl.textContent = original;
+    }, 1500);
+  }
+});
+
+socket.on('trivia:error', ({ message }) => {
+  alert('Trivia error: ' + message);
+});
+
+socket.on('trivia:answerError', ({ message }) => {
+  const el = document.getElementById('triviaAnsweredCount');
+  if (el) {
+    const original = el.textContent;
+    el.textContent = `⚠️ ${message}`;
+    setTimeout(() => {
+      el.textContent = original;
     }, 1500);
   }
 });
@@ -135,8 +186,7 @@ socket.on('room:joined', ({ roomId, type, role }) => {
   }
   if (type === 'trivia') {
     showView('triviaPanel');
-    const triviaRoomIdEl = document.getElementById('triviaRoomId');
-    if (triviaRoomIdEl) triviaRoomIdEl.textContent = roomId;
+    document.getElementById('triviaRoomId').textContent = roomId;
   }
 
   socket.emit('room:getState', { roomId });
@@ -168,5 +218,4 @@ function leaveCurrentRoom() {
 
 document.getElementById('chessLeaveBtn').addEventListener('click', leaveCurrentRoom);
 document.getElementById('checkersLeaveBtn').addEventListener('click', leaveCurrentRoom);
-const triviaLeaveBtn = document.getElementById('triviaLeaveBtn');
-if (triviaLeaveBtn) triviaLeaveBtn.addEventListener('click', leaveCurrentRoom);
+document.getElementById('triviaLeaveBtn').addEventListener('click', leaveCurrentRoom);

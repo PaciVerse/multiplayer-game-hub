@@ -7,10 +7,46 @@
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
-  <div class="container">
-    <h1>🎮 Multiplayer Game Hub</h1>
+  <div id="homePanel" class="home-screen">
+    <div class="home-particles" id="homeParticles"></div>
+    <div class="home-glow home-glow-1"></div>
+    <div class="home-glow home-glow-2"></div>
+    <div class="home-glow home-glow-3"></div>
 
-    <div id="nameEntry" class="panel">
+    <div class="home-content">
+      <div class="home-logo">
+        <span class="home-logo-icon">🎮</span>
+        <h1 class="home-title">GAME HUB</h1>
+        <p class="home-subtitle">Multiplayer Chess · Checkers · Trivia</p>
+      </div>
+
+      <div class="home-game-cards">
+        <div class="home-game-card card-chess">
+          <div class="home-card-icon">♟️</div>
+          <div class="home-card-name">Chess</div>
+          <div class="home-card-tag">2 Players</div>
+        </div>
+        <div class="home-game-card card-checkers">
+          <div class="home-card-icon">⛃</div>
+          <div class="home-card-name">Checkers</div>
+          <div class="home-card-tag">2 Players</div>
+        </div>
+        <div class="home-game-card card-trivia">
+          <div class="home-card-icon">❓</div>
+          <div class="home-card-name">Trivia</div>
+          <div class="home-card-tag">2–6+ Players</div>
+        </div>
+      </div>
+
+      <button id="playBtn" class="home-play-btn">
+        <span class="home-play-glow"></span>
+        <span class="home-play-text">PLAY</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div id="nameEntry" class="panel hidden">
       <label for="nameInput">Enter your name:</label>
       <input type="text" id="nameInput" maxlength="20" placeholder="Your name" />
       <button id="joinLobbyBtn">Join Lobby</button>
@@ -49,7 +85,7 @@
         </div>
       </div>
     </div>
-    
+
     <div id="checkersPanel" class="panel hidden">
       <div class="game-header">
         <h2>Checkers — <span id="checkersRoomId"></span></h2>
@@ -73,7 +109,87 @@
         <h2>Trivia — <span id="triviaRoomId"></span></h2>
         <button id="triviaLeaveBtn">Leave Room</button>
       </div>
-      <div id="triviaStatus" class="game-status">Trivia rooms are coming soon.</div>
+      <div id="triviaStatus" class="game-status"></div>
+
+      <div class="trivia-layout">
+        <div class="trivia-main">
+          <div id="triviaSettings" class="trivia-settings hidden">
+            <h3>Game Settings (Host)</h3>
+            <label for="triviaCategory">Category</label>
+            <select id="triviaCategory">
+              <option value="any">Any Category</option>
+              <option value="9">General Knowledge</option>
+              <option value="17">Science & Nature</option>
+              <option value="18">Science: Computers</option>
+              <option value="21">Sports</option>
+              <option value="22">Geography</option>
+              <option value="23">History</option>
+              <option value="11">Film</option>
+              <option value="12">Music</option>
+              <option value="15">Video Games</option>
+              <option value="27">Animals</option>
+            </select>
+
+            <label for="triviaDifficulty">Difficulty</label>
+            <select id="triviaDifficulty">
+              <option value="any">Any Difficulty</option>
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+
+            <label for="triviaAmount">Number of Questions</label>
+            <select id="triviaAmount">
+              <option value="5">5</option>
+              <option value="10" selected>10</option>
+              <option value="15">15</option>
+              <option value="20">20</option>
+            </select>
+
+            <h3>Players in Room</h3>
+            <ul id="triviaJoinedListHost" class="trivia-joined-list"></ul>
+
+            <button id="triviaStartBtn">Start Game</button>
+          </div>
+
+          <div id="triviaWaiting" class="trivia-waiting hidden">
+            <p>Waiting for the host to start the game...</p>
+            <h3>Players in Room</h3>
+            <ul id="triviaJoinedListWaiting" class="trivia-joined-list"></ul>
+          </div>
+
+          <div id="triviaQuestionArea" class="trivia-question-area hidden">
+            <div class="trivia-topbar">
+              <span id="triviaCategoryBadge" class="trivia-category-badge"></span>
+              <span id="triviaDifficultyBadge" class="trivia-difficulty-badge"></span>
+              <span class="trivia-progress">Question <span id="triviaQNum"></span> / <span id="triviaQTotal"></span></span>
+            </div>
+
+            <div class="trivia-timer-row">
+              <div class="trivia-timer-bar">
+                <div id="triviaTimerFill" class="trivia-timer-fill"></div>
+              </div>
+              <span id="triviaTimerNumber" class="trivia-timer-number"></span>
+            </div>
+
+            <h3 id="triviaQuestionText" class="trivia-question-text"></h3>
+            <div id="triviaAnswers" class="trivia-answers"></div>
+            <div id="triviaAnsweredCount" class="trivia-answered-count"></div>
+          </div>
+
+          <div id="triviaFinished" class="trivia-finished hidden">
+            <h3>🏆 Final Results</h3>
+            <div id="triviaPodium" class="trivia-podium"></div>
+            <div id="triviaFinalBoard" class="trivia-final-list"></div>
+            <button id="triviaPlayAgainBtn" class="hidden">Play Again</button>
+          </div>
+        </div>
+
+        <div class="trivia-sidebar">
+          <h3>Scoreboard</h3>
+          <ol id="triviaScoreboard" class="trivia-scoreboard"></ol>
+        </div>
+      </div>
     </div>
 
   </div>
@@ -82,5 +198,6 @@
   <script src="/js/main.js"></script>
   <script src="/js/chess-client.js"></script>
   <script src="/js/checkers-client.js"></script>
+  <script src="/js/trivia-client.js"></script>
 </body>
 </html>

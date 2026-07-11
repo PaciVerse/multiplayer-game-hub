@@ -6,6 +6,7 @@ const path = require('path');
 const RoomManager = require('./rooms/roomManager');
 const chessRoom = require('./rooms/chessRoom');
 const checkersRoom = require('./rooms/checkersRoom');
+const triviaRoom = require('./rooms/triviaRoom');
 
 const app = express();
 const server = http.createServer(app);
@@ -24,6 +25,7 @@ function getRoomStatePayload(room) {
     roomId: room.id,
     type: room.type,
     name: room.name,
+    hostId: room.hostId,
     players: room.players,
     spectators: room.spectators,
     status: room.status
@@ -35,7 +37,9 @@ function getRoomStatePayload(room) {
   if (room.type === 'checkers') {
     payload.game = checkersRoom.getPublicState(room.state);
   }
-  // trivia payload is added in Stage 4
+  if (room.type === 'trivia') {
+    payload.game = triviaRoom.getPublicState(room.state, room.players);
+  }
 
   return payload;
 }
@@ -52,6 +56,53 @@ function roleForPlayerId(room, playerId) {
   return entry ? entry.role : 'spectator';
 }
 
+// ----- Trivia round scheduling (server drives the clock for everyone) -----
+
+function scheduleQuestionTimeout(roomId) {
+  const room = roomManager.getRoom(roomId);
+  if (!room || room.type !== 'trivia') return;
+  if (room.state.timerHandle) clearTimeout(room.state.timerHandle);
+
+  room.state.timerHandle = setTimeout(() => {
+    revealAndScheduleNext(roomId);
+  }, triviaRoom.QUESTION_DURATION_MS);
+}
+
+function revealAndScheduleNext(roomId) {
+  const room = roomManager.getRoom(roomId);
+  if (!room || room.type !== 'trivia') return;
+  if (room.state.status !== 'question') return;
+
+  if (room.state.timerHandle) {
+    clearTimeout(room.state.timerHandle);
+    room.state.timerHandle = null;
+  }
+
+  triviaRoom.revealRound(room.state);
+  io.to(roomId).emit('room:state', getRoomStatePayload(room));
+
+  room.state.timerHandle = setTimeout(() => {
+    advanceQuestion(roomId);
+  }, triviaRoom.REVEAL_DURATION_MS);
+}
+
+function advanceQuestion(roomId) {
+  const room = roomManager.getRoom(roomId);
+  if (!room || room.type !== 'trivia') return;
+
+  if (triviaRoom.isLastQuestion(room.state)) {
+    room.state.status = 'finished';
+    room.status = 'finished';
+    io.to(roomId).emit('room:state', getRoomStatePayload(room));
+    return;
+  }
+
+  triviaRoom.beginRound(room.state);
+  room.status = 'playing';
+  io.to(roomId).emit('room:state', getRoomStatePayload(room));
+  scheduleQuestionTimeout(roomId);
+}
+
 io.on('connection', (socket) => {
   console.log('Connected:', socket.id);
 
@@ -65,7 +116,6 @@ io.on('connection', (socket) => {
 
     socket.emit('lobby:joined', { playerId, name: player.name });
 
-    // Reconnect flow: if this player already has a live room, rejoin it directly.
     if (player.roomId && roomManager.getRoom(player.roomId)) {
       const room = roomManager.getRoom(player.roomId);
       socket.join(room.id);
@@ -176,6 +226,75 @@ io.on('connection', (socket) => {
       room.status = 'finished';
     }
 
+    io.to(roomId).emit('room:state', getRoomStatePayload(room));
+  });
+
+  // ----- Trivia-specific events -----
+  socket.on('trivia:start', async ({ roomId, amount, category, difficulty }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room || room.type !== 'trivia') return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    if (!playerId || playerId !== room.hostId) {
+      socket.emit('error', { message: 'Only the host can start the game' });
+      return;
+    }
+
+    const allowedAmounts = [5, 10, 15, 20];
+    const settings = {
+      amount: allowedAmounts.includes(Number(amount)) ? Number(amount) : 10,
+      category: category || 'any',
+      difficulty: ['easy', 'medium', 'hard'].includes(difficulty) ? difficulty : 'any'
+    };
+
+    const result = await triviaRoom.startGame(room.state, settings);
+    if (!result.success) {
+      socket.emit('trivia:error', { message: result.error });
+      return;
+    }
+
+    room.status = 'playing';
+    io.to(roomId).emit('room:state', getRoomStatePayload(room));
+    scheduleQuestionTimeout(roomId);
+  });
+
+  socket.on('trivia:answer', ({ roomId, answerIndex }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room || room.type !== 'trivia') return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    if (!playerId) return;
+
+    const result = triviaRoom.submitAnswer(room.state, playerId, answerIndex);
+    if (!result.success) {
+      socket.emit('trivia:answerError', { message: result.error });
+      return;
+    }
+
+    io.to(roomId).emit('room:state', getRoomStatePayload(room));
+
+    const connectedPlayers = room.players.filter((p) => p.connected !== false);
+    const allAnswered =
+      connectedPlayers.length > 0 &&
+      connectedPlayers.every((p) => room.state.answers.has(p.playerId));
+
+    if (allAnswered) {
+      revealAndScheduleNext(roomId);
+    }
+  });
+
+  socket.on('trivia:reset', ({ roomId }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room || room.type !== 'trivia') return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    if (!playerId || playerId !== room.hostId) {
+      socket.emit('error', { message: 'Only the host can reset the game' });
+      return;
+    }
+
+    triviaRoom.resetToLobby(room.state);
+    room.status = 'waiting';
     io.to(roomId).emit('room:state', getRoomStatePayload(room));
   });
 
