@@ -88,22 +88,6 @@
             <p><strong>Black:</strong> <span id="chessBlackName">waiting...</span></p>
             <p><strong>You are:</strong> <span id="chessYourRole">-</span></p>
           </div>
-
-          <div id="chessVoicePanel" class="voice-panel">
-            <div class="voice-panel-header">
-              <h3>Voice Chat</h3>
-              <span class="voice-mic-icon" data-voice-mic-icon>🎙️</span>
-            </div>
-            <div class="voice-actions">
-              <button type="button" data-voice-join>Join Voice</button>
-              <button type="button" data-voice-mute>Mute Mic</button>
-            </div>
-            <div class="voice-status-row">
-              <span class="voice-status disconnected" data-voice-status>Disconnected</span>
-            </div>
-            <ul class="voice-participants" data-voice-participants></ul>
-          </div>
-
           <h3>Move History</h3>
           <ol id="chessHistory" class="move-history"></ol>
         </div>
@@ -123,21 +107,6 @@
             <p><strong>Red:</strong> <span id="checkersRedName">waiting...</span></p>
             <p><strong>Black:</strong> <span id="checkersBlackName">waiting...</span></p>
             <p><strong>You are:</strong> <span id="checkersYourRole">-</span></p>
-          </div>
-
-          <div id="checkersVoicePanel" class="voice-panel">
-            <div class="voice-panel-header">
-              <h3>Voice Chat</h3>
-              <span class="voice-mic-icon" data-voice-mic-icon>🎙️</span>
-            </div>
-            <div class="voice-actions">
-              <button type="button" data-voice-join>Join Voice</button>
-              <button type="button" data-voice-mute>Mute Mic</button>
-            </div>
-            <div class="voice-status-row">
-              <span class="voice-status disconnected" data-voice-status>Disconnected</span>
-            </div>
-            <ul class="voice-participants" data-voice-participants></ul>
           </div>
         </div>
       </div>
@@ -225,21 +194,6 @@
         </div>
 
         <div class="trivia-sidebar">
-          <div id="triviaVoicePanel" class="voice-panel">
-            <div class="voice-panel-header">
-              <h3>Voice Chat</h3>
-              <span class="voice-mic-icon" data-voice-mic-icon>🎙️</span>
-            </div>
-            <div class="voice-actions">
-              <button type="button" data-voice-join>Join Voice</button>
-              <button type="button" data-voice-mute>Mute Mic</button>
-            </div>
-            <div class="voice-status-row">
-              <span class="voice-status disconnected" data-voice-status>Disconnected</span>
-            </div>
-            <ul class="voice-participants" data-voice-participants></ul>
-          </div>
-
           <h3>Scoreboard</h3>
           <ol id="triviaScoreboard" class="trivia-scoreboard"></ol>
         </div>
@@ -249,7 +203,6 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/voiceChat.js"></script>
   <script src="/js/main.js"></script>
   <script src="/js/chess-client.js"></script>
   <script src="/js/checkers-client.js"></script>

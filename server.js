@@ -13,21 +13,8 @@ const server = http.createServer(app);
 const io = new Server(server);
 
 const roomManager = new RoomManager();
-const voiceRooms = new Map();
 
 app.use(express.static(path.join(__dirname, 'public')));
-
-function removeVoiceParticipant(socketId) {
-  for (const [roomId, participants] of voiceRooms.entries()) {
-    if (!participants.has(socketId)) continue;
-    participants.delete(socketId);
-    if (participants.size === 0) {
-      voiceRooms.delete(roomId);
-    } else {
-      io.to(roomId).emit('voice:leave', { socketId, roomId });
-    }
-  }
-}
 
 function broadcastRoomList() {
   io.emit('lobby:rooms', roomManager.listRooms());
@@ -190,74 +177,6 @@ io.on('connection', (socket) => {
     broadcastRoomState(roomId);
   });
 
-  // ----- Voice chat signaling (room-scoped) -----
-  socket.on('voice:join', ({ roomId, userId, displayName }) => {
-    const room = roomManager.getRoom(roomId);
-    if (!room) return;
-
-    if (!voiceRooms.has(roomId)) {
-      voiceRooms.set(roomId, new Map());
-    }
-
-    const playerId = roomManager.getPlayerIdForSocket(socket.id) || userId;
-    const participant = {
-      socketId: socket.id,
-      playerId,
-      roomId,
-      displayName: displayName || 'Guest'
-    };
-
-    voiceRooms.get(roomId).set(socket.id, participant);
-    socket.join(roomId);
-
-    const existingParticipants = Array.from(voiceRooms.get(roomId).values()).filter((item) => item.socketId !== socket.id);
-    existingParticipants.forEach((existingParticipant) => {
-      socket.emit('voice:join', existingParticipant);
-    });
-
-    socket.to(roomId).emit('voice:join', participant);
-  });
-
-  socket.on('voice:leave', ({ roomId }) => {
-    const room = roomManager.getRoom(roomId);
-    if (!room) return;
-    removeVoiceParticipant(socket.id);
-    socket.to(roomId).emit('voice:leave', { socketId: socket.id, roomId });
-  });
-
-  socket.on('voice:offer', ({ roomId, targetSocketId, offer }) => {
-    const room = roomManager.getRoom(roomId);
-    if (!room) return;
-    socket.to(targetSocketId).emit('voice:offer', {
-      roomId,
-      fromSocketId: socket.id,
-      targetSocketId,
-      offer
-    });
-  });
-
-  socket.on('voice:answer', ({ roomId, targetSocketId, answer }) => {
-    const room = roomManager.getRoom(roomId);
-    if (!room) return;
-    socket.to(targetSocketId).emit('voice:answer', {
-      roomId,
-      fromSocketId: socket.id,
-      targetSocketId,
-      answer
-    });
-  });
-
-  socket.on('voice:ice-candidate', ({ roomId, targetSocketId, candidate }) => {
-    const room = roomManager.getRoom(roomId);
-    if (!room) return;
-    socket.to(targetSocketId).emit('voice:ice-candidate', {
-      roomId,
-      fromSocketId: socket.id,
-      targetSocketId,
-      candidate
-    });
-  });
-
   // ----- Chess-specific events -----
   socket.on('chess:move', ({ roomId, from, to, promotion }) => {
     const room = roomManager.getRoom(roomId);
@@ -380,7 +299,6 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
-    removeVoiceParticipant(socket.id);
     roomManager.handleDisconnect(socket.id, (roomId) => {
       broadcastRoomList();
       broadcastRoomState(roomId);

@@ -196,9 +196,6 @@ socket.on('lobby:rooms', (rooms) => {
 // ----- Entering a room (covers both a fresh join AND automatic reconnect) -----
 socket.on('room:joined', ({ roomId, type, role }) => {
   window.currentRoom = { roomId, type, role };
-  if (window.voiceChat) {
-    window.voiceChat.setRoom({ roomId, type });
-  }
 
   if (type === 'chess') {
     showView('chessPanel');
@@ -236,9 +233,6 @@ socket.on('error', ({ message }) => {
 function leaveCurrentRoom() {
   if (!window.currentRoom) return;
   socket.emit('room:leave', { roomId: window.currentRoom.roomId });
-  if (window.voiceChat) {
-    window.voiceChat.setRoom(null);
-  }
   window.currentRoom = null;
   showView('lobbyPanel');
 }
@@ -246,7 +240,3 @@ function leaveCurrentRoom() {
 document.getElementById('chessLeaveBtn').addEventListener('click', leaveCurrentRoom);
 document.getElementById('checkersLeaveBtn').addEventListener('click', leaveCurrentRoom);
 document.getElementById('triviaLeaveBtn').addEventListener('click', leaveCurrentRoom);
-
-if (window.voiceChat) {
-  window.voiceChat.init(socket);
-}
