@@ -71,6 +71,26 @@ function spawnParticles() {
 }
 spawnParticles();
 
+// ----- Global PS5-like background particles (visible on all pages) -----
+function spawnGlobalParticles() {
+  const container = document.getElementById('bgParticles');
+  if (!container) return;
+  const count = 40;
+  for (let i = 0; i < count; i++) {
+    const dot = document.createElement('span');
+    dot.className = 'bg-particle';
+    dot.style.left = Math.random() * 100 + '%';
+    dot.style.animationDelay = (Math.random() * 12).toFixed(2) + 's';
+    dot.style.animationDuration = (10 + Math.random() * 10).toFixed(2) + 's';
+    dot.style.opacity = (0.15 + Math.random() * 0.4).toFixed(2);
+    const size = 1.5 + Math.random() * 2.5;
+    dot.style.width = size + 'px';
+    dot.style.height = size + 'px';
+    container.appendChild(dot);
+  }
+}
+spawnGlobalParticles();
+
 // ----- Name entry / lobby join -----
 function joinLobby(name) {
   socket.emit('lobby:join', { name, playerId: myPlayerId });
@@ -98,6 +118,7 @@ if (savedName) {
 
 socket.on('lobby:joined', () => {
   window.mySocketId = socket.id;
+  showView('lobbyPanel');
 });
 
 socket.on('chess:moveError', ({ message }) => {
