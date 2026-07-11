@@ -1,5 +1,10 @@
 // public/js/main.js
-const socket = io();
+const socket = io({
+  transports: ['websocket', 'polling'],
+  reconnection: true,
+  reconnectionAttempts: 5,
+  reconnectionDelay: 500
+});
 
 // ----- Persistent player identity (survives refresh) -----
 function getOrCreatePlayerId() {
@@ -30,6 +35,7 @@ const allViews = ['nameEntry', 'lobbyPanel', 'chessPanel', 'checkersPanel', 'tri
 window.currentRoom = null;
 window.mySocketId = null;
 window.myPlayerId = myPlayerId;
+let pendingLobbyJoinName = null;
 
 function showHome() {
   homePanel.classList.remove('home-hidden');
@@ -92,8 +98,24 @@ function spawnGlobalParticles() {
 spawnGlobalParticles();
 
 // ----- Name entry / lobby join -----
+function setJoinButtonState(isConnecting) {
+  if (!joinLobbyBtn) return;
+  joinLobbyBtn.disabled = isConnecting;
+  joinLobbyBtn.textContent = isConnecting ? 'Connecting...' : 'Join Lobby';
+}
+
 function joinLobby(name) {
-  socket.emit('lobby:join', { name, playerId: myPlayerId });
+  const safeName = (name || 'Guest').toString().trim();
+  if (!safeName) return;
+
+  if (!socket.connected) {
+    pendingLobbyJoinName = safeName;
+    setJoinButtonState(true);
+    return;
+  }
+
+  setJoinButtonState(false);
+  socket.emit('lobby:join', { name: safeName, playerId: myPlayerId });
 }
 
 joinLobbyBtn.addEventListener('click', () => {
@@ -116,7 +138,25 @@ if (savedName) {
   joinLobby(savedName);
 }
 
+socket.on('connect', () => {
+  window.mySocketId = socket.id;
+  if (pendingLobbyJoinName) {
+    joinLobby(pendingLobbyJoinName);
+    pendingLobbyJoinName = null;
+  }
+});
+
+socket.on('connect_error', () => {
+  setJoinButtonState(false);
+  pendingLobbyJoinName = null;
+});
+
+socket.on('disconnect', () => {
+  setJoinButtonState(false);
+});
+
 socket.on('lobby:joined', () => {
+  setJoinButtonState(false);
   window.mySocketId = socket.id;
   showView('lobbyPanel');
 });
