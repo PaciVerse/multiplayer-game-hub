@@ -203,6 +203,92 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('room:state', getRoomStatePayload(room));
   });
 
+  socket.on('chess:resign', ({ roomId }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room || room.type !== 'chess') return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    const player = room.players.find((p) => p.playerId === playerId);
+    if (!player) {
+      socket.emit('error', { message: 'You are not a player in this room' });
+      return;
+    }
+
+    const result = chessRoom.resign(room.state, player.role);
+    if (!result.success) {
+      socket.emit('error', { message: result.error });
+      return;
+    }
+
+    room.status = 'finished';
+    io.to(roomId).emit('room:state', getRoomStatePayload(room));
+  });
+
+  socket.on('chess:offerDraw', ({ roomId }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room || room.type !== 'chess') return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    const player = room.players.find((p) => p.playerId === playerId);
+    if (!player) {
+      socket.emit('error', { message: 'You are not a player in this room' });
+      return;
+    }
+
+    const result = chessRoom.offerDraw(room.state, player.role);
+    if (!result.success) {
+      socket.emit('error', { message: result.error });
+      return;
+    }
+
+    io.to(roomId).emit('room:state', getRoomStatePayload(room));
+  });
+
+  socket.on('chess:respondDraw', ({ roomId, accept }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room || room.type !== 'chess') return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    const player = room.players.find((p) => p.playerId === playerId);
+    if (!player) {
+      socket.emit('error', { message: 'You are not a player in this room' });
+      return;
+    }
+
+    const result = chessRoom.respondToDraw(room.state, player.role, !!accept);
+    if (!result.success) {
+      socket.emit('error', { message: result.error });
+      return;
+    }
+
+    if (accept) {
+      room.status = 'finished';
+    }
+
+    io.to(roomId).emit('room:state', getRoomStatePayload(room));
+  });
+
+  socket.on('chess:rematch', ({ roomId }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room || room.type !== 'chess') return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    const player = room.players.find((p) => p.playerId === playerId);
+    if (!player) {
+      socket.emit('error', { message: 'You are not a player in this room' });
+      return;
+    }
+
+    const result = roomManager.rematch(room);
+    if (result.error) {
+      socket.emit('error', { message: result.error });
+      return;
+    }
+
+    broadcastRoomList();
+    io.to(roomId).emit('room:state', getRoomStatePayload(room));
+  });
+
   // ----- Checkers-specific events -----
   socket.on('checkers:move', ({ roomId, from, to }) => {
     const room = roomManager.getRoom(roomId);
@@ -226,6 +312,48 @@ io.on('connection', (socket) => {
       room.status = 'finished';
     }
 
+    io.to(roomId).emit('room:state', getRoomStatePayload(room));
+  });
+
+  socket.on('checkers:resign', ({ roomId }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room || room.type !== 'checkers') return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    const player = room.players.find((p) => p.playerId === playerId);
+    if (!player) {
+      socket.emit('error', { message: 'You are not a player in this room' });
+      return;
+    }
+
+    const result = checkersRoom.resign(room.state, player.role);
+    if (!result.success) {
+      socket.emit('error', { message: result.error });
+      return;
+    }
+
+    room.status = 'finished';
+    io.to(roomId).emit('room:state', getRoomStatePayload(room));
+  });
+
+  socket.on('checkers:rematch', ({ roomId }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room || room.type !== 'checkers') return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    const player = room.players.find((p) => p.playerId === playerId);
+    if (!player) {
+      socket.emit('error', { message: 'You are not a player in this room' });
+      return;
+    }
+
+    const result = roomManager.rematch(room);
+    if (result.error) {
+      socket.emit('error', { message: result.error });
+      return;
+    }
+
+    broadcastRoomList();
     io.to(roomId).emit('room:state', getRoomStatePayload(room));
   });
 

@@ -27,15 +27,17 @@ const roomList = document.getElementById('roomList');
 const createBtns = document.querySelectorAll('.create-btn');
 const homePanel = document.getElementById('homePanel');
 const playBtn = document.getElementById('playBtn');
+const homeLinks = document.querySelectorAll('.back-to-home-link');
 
 // homePanel lives outside .container and is toggled separately via its own
-// 'visible' class; the rest of the views live inside .container and use 'hidden'.
+// 'home-hidden' class; the rest of the views live inside .container and use 'hidden'.
 const allViews = ['nameEntry', 'lobbyPanel', 'chessPanel', 'checkersPanel', 'triviaPanel'];
 
 window.currentRoom = null;
 window.mySocketId = null;
 window.myPlayerId = myPlayerId;
 let pendingLobbyJoinName = null;
+let hasJoinedLobbyOnServer = false;
 
 function showHome() {
   homePanel.classList.remove('home-hidden');
@@ -53,8 +55,14 @@ function showView(viewId) {
   });
 }
 
-playBtn.addEventListener('click', () => {
-  showView('nameEntry');
+// "Home" links are only meant to be usable when you're not mid-game — if
+// you're actually in a room, leave it first via the room's Leave button.
+homeLinks.forEach((link) => {
+  link.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (window.currentRoom) return;
+    showHome();
+  });
 });
 
 // ----- Simple floating particle background for the home screen -----
@@ -104,44 +112,61 @@ function setJoinButtonState(isConnecting) {
   joinLobbyBtn.textContent = isConnecting ? 'Connecting...' : 'Join Lobby';
 }
 
-function joinLobby(name) {
+// silent = true means "just register this browser with the server so a
+// mid-game refresh can reconnect automatically" — it must NOT change which
+// screen is showing. Only an explicit user action (pressing PLAY or the
+// Join Lobby button) should navigate away from the home screen.
+function joinLobby(name, silent) {
   const safeName = (name || 'Guest').toString().trim();
   if (!safeName) return;
 
   if (!socket.connected) {
-    pendingLobbyJoinName = safeName;
-    setJoinButtonState(true);
+    pendingLobbyJoinName = { name: safeName, silent: !!silent };
+    if (!silent) setJoinButtonState(true);
     return;
   }
 
-  setJoinButtonState(false);
+  if (!silent) setJoinButtonState(false);
   socket.emit('lobby:join', { name: safeName, playerId: myPlayerId });
 }
 
 joinLobbyBtn.addEventListener('click', () => {
   const name = nameInput.value.trim() || 'Guest';
   localStorage.setItem('playerName', name);
-  joinLobby(name);
+  joinLobby(name, false);
+  showView('lobbyPanel');
 });
 
 nameInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') joinLobbyBtn.click();
 });
 
-// If we already have a saved name from before (e.g. this is a refresh),
-// auto-join right away — this also lets an in-progress game reclaim its
-// seat immediately via the room:joined event below, bypassing the home
-// screen entirely so a refresh doesn't kick you out of a live match.
+playBtn.addEventListener('click', () => {
+  const saved = localStorage.getItem('playerName');
+  if (saved) {
+    nameInput.value = saved;
+    joinLobby(saved, false);
+    showView('lobbyPanel');
+  } else {
+    showView('nameEntry');
+  }
+});
+
+// On page load, if we have a saved name, silently register with the server.
+// This is what allows a mid-game refresh to reconnect straight into the
+// live match via the room:joined event below — but it does NOT skip the
+// home screen on its own. The home screen only gets skipped if the server
+// tells us we actually have an active room.
 const savedName = localStorage.getItem('playerName');
 if (savedName) {
   nameInput.value = savedName;
-  joinLobby(savedName);
+  joinLobby(savedName, true);
 }
 
 socket.on('connect', () => {
   window.mySocketId = socket.id;
   if (pendingLobbyJoinName) {
-    joinLobby(pendingLobbyJoinName);
+    joinLobby(pendingLobbyJoinName.name, pendingLobbyJoinName.silent);
     pendingLobbyJoinName = null;
   }
 });
@@ -158,7 +183,10 @@ socket.on('disconnect', () => {
 socket.on('lobby:joined', () => {
   setJoinButtonState(false);
   window.mySocketId = socket.id;
-  showView('lobbyPanel');
+  hasJoinedLobbyOnServer = true;
+  // Deliberately does NOT call showView() here — navigation is driven only
+  // by explicit user actions (PLAY / Join Lobby buttons) or by an actual
+  // room:joined event for a live game reconnect.
 });
 
 socket.on('chess:moveError', ({ message }) => {

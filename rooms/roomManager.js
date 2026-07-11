@@ -31,8 +31,6 @@ class RoomManager {
     }
     this.socketToPlayerId.set(socketId, playerId);
 
-    // If they already had a live room from before the refresh, mark them
-    // reconnected inside that room's player/spectator list.
     if (player.roomId) {
       this.setConnected(player.roomId, playerId, true);
     }
@@ -113,7 +111,6 @@ class RoomManager {
     const player = this.players.get(playerId);
     if (!room || !player) return { error: 'Room or player not found' };
 
-    // Already seated in this exact room (e.g. reconnect race) — just confirm.
     const existingSeat =
       room.players.find((p) => p.playerId === playerId) ||
       room.spectators.find((p) => p.playerId === playerId);
@@ -124,7 +121,6 @@ class RoomManager {
       return { room, role };
     }
 
-    // Leave any different previous room first.
     if (player.roomId && player.roomId !== roomId) {
       this.leaveRoom(playerId, player.roomId);
     }
@@ -171,6 +167,30 @@ class RoomManager {
     if (room.players.length === 0 && room.spectators.length === 0) {
       this.rooms.delete(roomId);
     }
+  }
+
+  // Resets the game state for a rematch and swaps which side each player is
+  // on, so the same room can be replayed fairly without recreating it.
+  rematch(room) {
+    if (room.type === 'chess') {
+      chessRoom.resetGame(room.state);
+      this.swapRoles(room, 'white', 'black');
+    } else if (room.type === 'checkers') {
+      checkersRoom.resetGame(room.state);
+      this.swapRoles(room, 'red', 'black');
+    } else {
+      return { error: 'This game type does not support rematches' };
+    }
+
+    room.status = room.players.length === room.maxPlayers ? 'playing' : 'waiting';
+    return { room };
+  }
+
+  swapRoles(room, roleA, roleB) {
+    room.players.forEach((p) => {
+      if (p.role === roleA) p.role = roleB;
+      else if (p.role === roleB) p.role = roleA;
+    });
   }
 
   // Called on socket disconnect. Does NOT immediately remove the player from

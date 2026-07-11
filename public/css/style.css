@@ -392,7 +392,7 @@ h3 {
 }
 
 .hidden {
-  display: none;
+  display: none !important;
 }
 
 label {
@@ -1321,4 +1321,152 @@ button:hover {
 
 #triviaPlayAgainBtn {
   margin-top: 20px;
+}
+
+/* ============================================================
+   Phase 1 — Resign / Draw / Rematch controls
+   ============================================================ */
+
+.game-header-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.action-btn.hidden {
+  display: none;
+}
+
+.resign-btn {
+  background: rgba(239, 68, 68, 0.85);
+}
+
+.resign-btn:hover:not(:disabled) {
+  background: #dc2626;
+}
+
+.draw-btn {
+  background: rgba(100, 116, 139, 0.85);
+}
+
+.draw-btn:hover:not(:disabled) {
+  background: #475569;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.offer-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: rgba(250, 204, 21, 0.12);
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  color: #fde68a;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.offer-banner-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.accept-btn {
+  background: #22c55e;
+}
+
+.accept-btn:hover {
+  background: #16a34a;
+}
+
+.decline-btn {
+  background: #ef4444;
+}
+
+.decline-btn:hover {
+  background: #dc2626;
+}
+
+.game-over-panel {
+  margin-top: 20px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(250, 204, 21, 0.4);
+  border-radius: 12px;
+  padding: 18px 20px;
+  text-align: center;
+  backdrop-filter: blur(10px);
+}
+
+.game-over-panel p {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #facc15;
+  margin-bottom: 12px;
+}
+
+.game-over-panel button {
+  background: linear-gradient(135deg, #3b82f6, #a855f7);
+  padding: 12px 28px;
+  font-size: 1rem;
+}
+
+.game-over-panel button:hover {
+  background: linear-gradient(135deg, #2563eb, #9333ea);
+}
+
+@media (max-width: 520px) {
+  .game-header-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .game-header-actions button {
+    width: 100%;
+  }
+
+  .offer-banner {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+  
+}
+
+.back-to-home-link {
+  display: inline-block;
+  margin-bottom: 14px;
+  color: #93c5fd;
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: color 0.15s ease;
+}
+
+.back-to-home-link:hover {
+  color: #f7efe3;
+  text-decoration: underline;
+} 
+
+.change-name-link {
+  display: inline-block;
+  margin-bottom: 14px;
+  margin-left: 16px;
+  color: #93c5fd;
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: color 0.15s ease;
+}
+
+.change-name-link:hover {
+  color: #f7efe3;
+  text-decoration: underline;
 }

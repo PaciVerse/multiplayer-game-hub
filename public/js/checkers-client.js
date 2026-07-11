@@ -10,10 +10,15 @@ function nameWithStatus(playerEntry, fallback) {
   return playerEntry.connected === false ? `${playerEntry.name} (disconnected)` : playerEntry.name;
 }
 
+function checkersRoleLabel(role) {
+  return role === 'red' ? 'Red' : role === 'black' ? 'Black' : '';
+}
+
 window.renderCheckersRoom = function (payload, socket) {
   const { roomId, players, game } = payload;
   const myRole = window.currentRoom ? window.currentRoom.role : null;
   const flipped = myRole === 'red'; // red sees the board flipped so their pieces are at the bottom
+  const isPlayer = myRole === 'red' || myRole === 'black';
 
   const redPlayer = players.find((p) => p.role === 'red');
   const blackPlayer = players.find((p) => p.role === 'black');
@@ -25,11 +30,41 @@ window.renderCheckersRoom = function (payload, socket) {
   if (players.length < 2) {
     statusEl.textContent = 'Waiting for a second player to join...';
   } else if (game.winner) {
-    statusEl.textContent = `Game over — ${game.winner === 'red' ? 'Red' : 'Black'} wins!`;
+    if (game.resignedBy) {
+      statusEl.textContent = `${checkersRoleLabel(game.winner)} wins — ${checkersRoleLabel(game.resignedBy)} resigned.`;
+    } else {
+      statusEl.textContent = `Game over — ${checkersRoleLabel(game.winner)} wins!`;
+    }
   } else if (game.mustContinueFrom) {
-    statusEl.textContent = `${game.turn === 'red' ? 'Red' : 'Black'} must continue capturing with the same piece.`;
+    statusEl.textContent = `${checkersRoleLabel(game.turn)} must continue capturing with the same piece.`;
   } else {
-    statusEl.textContent = `${game.turn === 'red' ? 'Red' : 'Black'} to move.`;
+    statusEl.textContent = `${checkersRoleLabel(game.turn)} to move.`;
+  }
+
+  // ---- Resign button ----
+  const resignBtn = document.getElementById('checkersResignBtn');
+  const canResign = isPlayer && !game.winner && players.length >= 2;
+  resignBtn.classList.toggle('hidden', !isPlayer);
+  resignBtn.disabled = !canResign;
+  resignBtn.onclick = () => {
+    if (resignBtn.disabled) return;
+    if (confirm('Are you sure you want to resign this game?')) {
+      socket.emit('checkers:resign', { roomId });
+    }
+  };
+
+  // ---- Game over / rematch panel ----
+  const gameOverPanel = document.getElementById('checkersGameOverPanel');
+  const gameOverText = document.getElementById('checkersGameOverText');
+  const rematchBtn = document.getElementById('checkersRematchBtn');
+
+  if (game.winner && players.length >= 2) {
+    gameOverPanel.classList.remove('hidden');
+    gameOverText.textContent = statusEl.textContent;
+    rematchBtn.classList.toggle('hidden', !isPlayer);
+    rematchBtn.onclick = () => socket.emit('checkers:rematch', { roomId });
+  } else {
+    gameOverPanel.classList.add('hidden');
   }
 
   const validFromSquares = new Set(game.legalNextMoves.map((m) => `${m.from.row},${m.from.col}`));
@@ -40,7 +75,7 @@ window.renderCheckersRoom = function (payload, socket) {
   }
 
   const isMyTurn = myRole === game.turn;
-  const canInteract = (myRole === 'red' || myRole === 'black') && isMyTurn && !game.winner;
+  const canInteract = isPlayer && isMyTurn && !game.winner;
 
   const destinations = checkersSelected
     ? game.legalNextMoves

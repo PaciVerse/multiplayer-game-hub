@@ -41,10 +41,15 @@ function nameWithStatus(playerEntry, fallback) {
   return playerEntry.connected === false ? `${playerEntry.name} (disconnected)` : playerEntry.name;
 }
 
+function roleLabel(role) {
+  return role === 'white' ? 'White' : role === 'black' ? 'Black' : '';
+}
+
 window.renderChessRoom = function (payload, socket) {
   const { roomId, players, game } = payload;
   const myRole = window.currentRoom ? window.currentRoom.role : null;
   const flipped = myRole === 'black';
+  const isPlayer = myRole === 'white' || myRole === 'black';
 
   const whitePlayer = players.find((p) => p.role === 'white');
   const blackPlayer = players.find((p) => p.role === 'black');
@@ -55,19 +60,90 @@ window.renderChessRoom = function (payload, socket) {
   const statusEl = document.getElementById('chessStatus');
   if (players.length < 2) {
     statusEl.textContent = 'Waiting for a second player to join...';
-  } else if (game.isCheckmate) {
-    const winner = game.turn === 'w' ? 'Black' : 'White';
-    statusEl.textContent = `Checkmate! ${winner} wins.`;
-  } else if (game.isStalemate) {
-    statusEl.textContent = 'Stalemate — the game is a draw.';
-  } else if (game.isDraw) {
-    statusEl.textContent = 'The game is a draw.';
+  } else if (game.isGameOver) {
+    if (game.gameOverReason === 'resignation') {
+      statusEl.textContent = `${roleLabel(game.winnerRole)} wins — ${roleLabel(game.resignedBy)} resigned.`;
+    } else if (game.gameOverReason === 'draw-agreed') {
+      statusEl.textContent = 'Draw agreed.';
+    } else if (game.gameOverReason === 'checkmate') {
+      statusEl.textContent = `Checkmate! ${roleLabel(game.winnerRole)} wins.`;
+    } else if (game.gameOverReason === 'stalemate') {
+      statusEl.textContent = 'Stalemate — the game is a draw.';
+    } else {
+      statusEl.textContent = 'The game is a draw.';
+    }
   } else if (game.isCheck) {
     statusEl.textContent = `${game.turn === 'w' ? 'White' : 'Black'} is in check. ${game.turn === 'w' ? 'White' : 'Black'} to move.`;
   } else {
     statusEl.textContent = `${game.turn === 'w' ? 'White' : 'Black'} to move.`;
   }
 
+  // ---- Resign / offer draw buttons ----
+  const resignBtn = document.getElementById('chessResignBtn');
+  const offerDrawBtn = document.getElementById('chessOfferDrawBtn');
+  const canUseGameControls = isPlayer && !game.isGameOver && players.length >= 2;
+
+  resignBtn.classList.toggle('hidden', !isPlayer);
+  offerDrawBtn.classList.toggle('hidden', !isPlayer);
+  resignBtn.disabled = !canUseGameControls;
+  offerDrawBtn.disabled = !canUseGameControls || game.drawOfferBy === myRole;
+  offerDrawBtn.textContent = game.drawOfferBy === myRole ? 'Draw Offered...' : 'Offer Draw';
+
+  resignBtn.onclick = () => {
+    if (resignBtn.disabled) return;
+    if (confirm('Are you sure you want to resign this game?')) {
+      socket.emit('chess:resign', { roomId });
+    }
+  };
+
+  offerDrawBtn.onclick = () => {
+    if (offerDrawBtn.disabled) return;
+    socket.emit('chess:offerDraw', { roomId });
+  };
+
+  // ---- Draw offer banner ----
+  const banner = document.getElementById('chessDrawBanner');
+  const bannerText = document.getElementById('chessDrawBannerText');
+  const acceptDrawBtn = document.getElementById('chessAcceptDrawBtn');
+  const declineDrawBtn = document.getElementById('chessDeclineDrawBtn');
+
+  if (game.drawOfferBy && !game.isGameOver) {
+    banner.classList.remove('hidden');
+    if (game.drawOfferBy === myRole) {
+      bannerText.textContent = 'Draw offer sent — waiting for your opponent to respond.';
+      acceptDrawBtn.classList.add('hidden');
+      declineDrawBtn.classList.add('hidden');
+    } else if (isPlayer) {
+      bannerText.textContent = `${roleLabel(game.drawOfferBy)} has offered a draw.`;
+      acceptDrawBtn.classList.remove('hidden');
+      declineDrawBtn.classList.remove('hidden');
+    } else {
+      bannerText.textContent = `${roleLabel(game.drawOfferBy)} has offered a draw.`;
+      acceptDrawBtn.classList.add('hidden');
+      declineDrawBtn.classList.add('hidden');
+    }
+  } else {
+    banner.classList.add('hidden');
+  }
+
+  acceptDrawBtn.onclick = () => socket.emit('chess:respondDraw', { roomId, accept: true });
+  declineDrawBtn.onclick = () => socket.emit('chess:respondDraw', { roomId, accept: false });
+
+  // ---- Game over / rematch panel ----
+  const gameOverPanel = document.getElementById('chessGameOverPanel');
+  const gameOverText = document.getElementById('chessGameOverText');
+  const rematchBtn = document.getElementById('chessRematchBtn');
+
+  if (game.isGameOver && players.length >= 2) {
+    gameOverPanel.classList.remove('hidden');
+    gameOverText.textContent = statusEl.textContent;
+    rematchBtn.classList.toggle('hidden', !isPlayer);
+    rematchBtn.onclick = () => socket.emit('chess:rematch', { roomId });
+  } else {
+    gameOverPanel.classList.add('hidden');
+  }
+
+  // ---- Move history ----
   const historyEl = document.getElementById('chessHistory');
   historyEl.innerHTML = '';
   game.history.forEach((move) => {
@@ -77,12 +153,13 @@ window.renderChessRoom = function (payload, socket) {
   });
   historyEl.scrollTop = historyEl.scrollHeight;
 
+  // ---- Board ----
   const board = parseFenBoard(game.fen);
   const boardEl = document.getElementById('chessBoard');
   boardEl.innerHTML = '';
 
   const isMyTurn = (myRole === 'white' && game.turn === 'w') || (myRole === 'black' && game.turn === 'b');
-  const canInteract = (myRole === 'white' || myRole === 'black') && isMyTurn && !game.isGameOver;
+  const canInteract = isPlayer && isMyTurn && !game.isGameOver;
   const legalMoves = Array.isArray(game.legalMoves) ? game.legalMoves : [];
   const legalDestinations = selectedSquare
     ? legalMoves.filter((move) => move.from === selectedSquare).map((move) => move.to)

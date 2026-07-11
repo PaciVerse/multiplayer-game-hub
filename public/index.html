@@ -55,12 +55,14 @@
 
   <div class="container">
     <div id="nameEntry" class="panel hidden">
+      <a href="#" class="back-to-home-link">🏠 Home</a>
       <label for="nameInput">Enter your name:</label>
       <input type="text" id="nameInput" maxlength="20" placeholder="Your name" />
       <button id="joinLobbyBtn">Join Lobby</button>
     </div>
 
     <div id="lobbyPanel" class="panel hidden">
+      <a href="#" class="back-to-home-link">🏠 Home</a>
       <h2>Create a Room</h2>
       <div class="create-room-buttons">
         <button class="create-btn" data-type="chess">♟️ New Chess Room</button>
@@ -73,11 +75,22 @@
         <p class="empty-msg">No rooms yet. Create one above!</p>
       </div>
     </div>
-
+    
     <div id="chessPanel" class="panel hidden">
       <div class="game-header">
         <h2>Chess — <span id="chessRoomId"></span></h2>
-        <button id="chessLeaveBtn">Leave Room</button>
+        <div class="game-header-actions">
+          <button id="chessResignBtn" class="action-btn resign-btn">Resign</button>
+          <button id="chessOfferDrawBtn" class="action-btn draw-btn">Offer Draw</button>
+          <button id="chessLeaveBtn">Leave Room</button>
+        </div>
+      </div>
+      <div id="chessDrawBanner" class="offer-banner hidden">
+        <span id="chessDrawBannerText"></span>
+        <div class="offer-banner-buttons">
+          <button id="chessAcceptDrawBtn" class="accept-btn">Accept</button>
+          <button id="chessDeclineDrawBtn" class="decline-btn">Decline</button>
+        </div>
       </div>
       <div id="chessStatus" class="game-status"></div>
       <div class="chess-layout">
@@ -92,12 +105,19 @@
           <ol id="chessHistory" class="move-history"></ol>
         </div>
       </div>
+      <div id="chessGameOverPanel" class="game-over-panel hidden">
+        <p id="chessGameOverText"></p>
+        <button id="chessRematchBtn">Rematch</button>
+      </div>
     </div>
 
     <div id="checkersPanel" class="panel hidden">
       <div class="game-header">
         <h2>Checkers — <span id="checkersRoomId"></span></h2>
-        <button id="checkersLeaveBtn">Leave Room</button>
+        <div class="game-header-actions">
+          <button id="checkersResignBtn" class="action-btn resign-btn">Resign</button>
+          <button id="checkersLeaveBtn">Leave Room</button>
+        </div>
       </div>
       <div id="checkersStatus" class="game-status"></div>
       <div class="checkers-layout">
@@ -109,6 +129,10 @@
             <p><strong>You are:</strong> <span id="checkersYourRole">-</span></p>
           </div>
         </div>
+      </div>
+      <div id="checkersGameOverPanel" class="game-over-panel hidden">
+        <p id="checkersGameOverText"></p>
+        <button id="checkersRematchBtn">Rematch</button>
       </div>
     </div>
 

@@ -10,7 +10,7 @@
 const BOARD_SIZE = 10;
 const ALL_DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 
-function createInitialState() {
+function buildStartingBoard() {
   const board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
 
   // Red occupies rows 0-3, Black occupies rows 6-9, dark squares only.
@@ -25,12 +25,25 @@ function createInitialState() {
     }
   }
 
+  return board;
+}
+
+function createInitialState() {
   return {
-    board,
+    board: buildStartingBoard(),
     turn: 'red',
     mustContinueFrom: null, // { row, col } while a capture chain is in progress
-    winner: null
+    winner: null,
+    resignedBy: null
   };
+}
+
+function resetGame(state) {
+  state.board = buildStartingBoard();
+  state.turn = 'red';
+  state.mustContinueFrom = null;
+  state.winner = null;
+  state.resignedBy = null;
 }
 
 function inBounds(row, col) {
@@ -95,7 +108,6 @@ function generateCaptureOptions(board, row, col, piece) {
     }
 
     if (foundEnemyAt) {
-      // Any empty square beyond the captured piece (up to the next piece/edge) is a valid landing square.
       let landStep = Math.max(Math.abs(foundEnemyAt.row - row), Math.abs(foundEnemyAt.col - col)) + 1;
       while (inBounds(row + landStep * dr, col + landStep * dc) && !board[row + landStep * dr][col + landStep * dc]) {
         options.push({
@@ -276,6 +288,18 @@ function applyMove(state, role, from, to) {
   return { success: true, chainContinues: false };
 }
 
+function resign(state, role) {
+  if (state.winner) {
+    return { success: false, error: 'Game is already over' };
+  }
+  if (role !== 'red' && role !== 'black') {
+    return { success: false, error: 'Only players can resign' };
+  }
+  state.winner = opponentOf(role);
+  state.resignedBy = role;
+  return { success: true };
+}
+
 function getPublicState(state) {
   const { candidates } = state.winner ? { candidates: [] } : getLegalOptions(state);
   return {
@@ -283,9 +307,10 @@ function getPublicState(state) {
     turn: state.turn,
     mustContinueFrom: state.mustContinueFrom,
     winner: state.winner,
+    resignedBy: state.resignedBy,
     isGameOver: !!state.winner,
     legalNextMoves: candidates.map((m) => ({ from: m.from, to: m.to }))
   };
 }
 
-module.exports = { createInitialState, getPublicState, applyMove };
+module.exports = { createInitialState, getPublicState, applyMove, resign, resetGame };
