@@ -28,6 +28,7 @@ const createBtns = document.querySelectorAll('.create-btn');
 const homePanel = document.getElementById('homePanel');
 const playBtn = document.getElementById('playBtn');
 const homeLinks = document.querySelectorAll('.back-to-home-link');
+const changeNameLink = document.getElementById('changeNameLink');
 
 // homePanel lives outside .container and is toggled separately via its own
 // 'home-hidden' class; the rest of the views live inside .container and use 'hidden'.
@@ -64,6 +65,19 @@ homeLinks.forEach((link) => {
     showHome();
   });
 });
+
+// "Change Name" takes you back to the name-entry screen, pre-filled with
+// your current name, without touching your room state.
+if (changeNameLink) {
+  changeNameLink.addEventListener('click', (e) => {
+    e.preventDefault();
+    const currentName = localStorage.getItem('playerName') || '';
+    nameInput.value = currentName;
+    showView('nameEntry');
+    nameInput.focus();
+    nameInput.select();
+  });
+}
 
 // ----- Simple floating particle background for the home screen -----
 function spawnParticles() {
@@ -180,13 +194,15 @@ socket.on('disconnect', () => {
   setJoinButtonState(false);
 });
 
-socket.on('lobby:joined', () => {
+socket.on('lobby:joined', ({ name }) => {
   setJoinButtonState(false);
   window.mySocketId = socket.id;
   hasJoinedLobbyOnServer = true;
+  // Keep localStorage in sync in case the server trimmed/adjusted the name.
+  if (name) localStorage.setItem('playerName', name);
   // Deliberately does NOT call showView() here — navigation is driven only
-  // by explicit user actions (PLAY / Join Lobby buttons) or by an actual
-  // room:joined event for a live game reconnect.
+  // by explicit user actions (PLAY / Join Lobby / Change Name buttons) or by
+  // an actual room:joined event for a live game reconnect.
 });
 
 socket.on('chess:moveError', ({ message }) => {
