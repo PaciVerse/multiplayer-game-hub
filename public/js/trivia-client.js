@@ -3,6 +3,10 @@
 let triviaAnsweredThisQuestion = null; // { qNum, answerIndex }
 let triviaTimerInterval = null;
 
+// Tracks per-room sound state so correct/incorrect only plays once per
+// reveal, and the countdown tick only plays once per second.
+let triviaSoundTracker = { roomId: null, lastRevealQNum: null, lastTickSecond: null };
+
 const ANSWER_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 const CATEGORY_ICONS = [
@@ -49,6 +53,10 @@ window.renderTriviaRoom = function (payload, socket) {
   const { roomId, game, hostId, players, spectators } = payload;
   const myPlayerId = window.myPlayerId;
   const isHost = hostId === myPlayerId;
+
+  if (triviaSoundTracker.roomId !== roomId) {
+    triviaSoundTracker = { roomId, lastRevealQNum: null, lastTickSecond: null };
+  }
 
   if (!triviaAnsweredThisQuestion || triviaAnsweredThisQuestion.qNum !== game.currentQuestionNumber) {
     triviaAnsweredThisQuestion = null;
@@ -167,6 +175,20 @@ function renderQuestion(game, roomId, socket, myPlayerId) {
   const alreadyAnswered = !!triviaAnsweredThisQuestion;
   const myChosenIndex = triviaAnsweredThisQuestion ? triviaAnsweredThisQuestion.answerIndex : null;
 
+  // Play correct/incorrect exactly once when a reveal starts for this question.
+  if (
+    game.status === 'reveal' &&
+    triviaSoundTracker.lastRevealQNum !== game.currentQuestionNumber &&
+    window.GameSounds
+  ) {
+    triviaSoundTracker.lastRevealQNum = game.currentQuestionNumber;
+    const mine = game.roundResults ? game.roundResults[myPlayerId] : null;
+    if (mine) {
+      if (mine.correct) window.GameSounds.correct();
+      else window.GameSounds.incorrect();
+    }
+  }
+
   game.answers.forEach((answerText, idx) => {
     const btn = document.createElement('button');
     btn.className = 'trivia-answer-btn';
@@ -203,6 +225,7 @@ function renderQuestion(game, roomId, socket, myPlayerId) {
         socket.emit('trivia:answer', { roomId, answerIndex: idx });
         Array.from(answersEl.children).forEach((b) => (b.disabled = true));
         btn.classList.add('selected');
+        if (window.GameSounds) window.GameSounds.click();
       });
     }
 
@@ -226,8 +249,22 @@ function renderQuestion(game, roomId, socket, myPlayerId) {
       const remaining = Math.max(0, game.questionEndsAt - Date.now());
       const pct = Math.max(0, Math.min(100, (remaining / totalDuration) * 100));
       fillEl.style.width = pct + '%';
-      numberEl.textContent = Math.ceil(remaining / 1000);
+      const secondsLeft = Math.ceil(remaining / 1000);
+      numberEl.textContent = secondsLeft;
       numberEl.classList.toggle('urgent', remaining < 5000);
+
+      // Tick once per second during the final 5 seconds, never repeating
+      // the same second twice.
+      if (
+        remaining > 0 &&
+        remaining <= 5000 &&
+        triviaSoundTracker.lastTickSecond !== secondsLeft &&
+        window.GameSounds
+      ) {
+        triviaSoundTracker.lastTickSecond = secondsLeft;
+        window.GameSounds.tick();
+      }
+
       if (remaining <= 0) clearInterval(triviaTimerInterval);
     };
     update();
@@ -235,6 +272,7 @@ function renderQuestion(game, roomId, socket, myPlayerId) {
   } else {
     fillEl.style.width = '0%';
     numberEl.textContent = '';
+    triviaSoundTracker.lastTickSecond = null;
   }
 }
 

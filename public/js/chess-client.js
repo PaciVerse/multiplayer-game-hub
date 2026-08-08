@@ -9,6 +9,10 @@ const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
 let selectedSquare = null; // e.g. "e2"
 
+// Tracks the last-seen state per room so we only play a sound once per
+// actual change, not on every re-render (e.g. from selecting a square).
+let chessSoundTracker = { roomId: null, historyLength: 0, wasCheck: false, wasGameOver: false };
+
 function parseFenBoard(fen) {
   const boardPart = fen.split(' ')[0];
   const rows = boardPart.split('/');
@@ -45,11 +49,49 @@ function roleLabel(role) {
   return role === 'white' ? 'White' : role === 'black' ? 'Black' : '';
 }
 
+function playChessSoundsForNewState(roomId, game) {
+  if (!window.GameSounds) return;
+
+  if (chessSoundTracker.roomId !== roomId) {
+    // Switched rooms — reset tracking so we don't compare against a
+    // different game's state.
+    chessSoundTracker = {
+      roomId,
+      historyLength: game.history.length,
+      wasCheck: game.isCheck,
+      wasGameOver: game.isGameOver
+    };
+    return;
+  }
+
+  const newMoveHappened = game.history.length > chessSoundTracker.historyLength;
+  if (newMoveHappened) {
+    const lastMove = game.history[game.history.length - 1] || '';
+    if (lastMove.includes('x')) {
+      window.GameSounds.capture();
+    } else {
+      window.GameSounds.move();
+    }
+  }
+
+  if (game.isGameOver && !chessSoundTracker.wasGameOver) {
+    window.GameSounds.gameOver();
+  } else if (game.isCheck && !chessSoundTracker.wasCheck && !game.isGameOver) {
+    window.GameSounds.check();
+  }
+
+  chessSoundTracker.historyLength = game.history.length;
+  chessSoundTracker.wasCheck = game.isCheck;
+  chessSoundTracker.wasGameOver = game.isGameOver;
+}
+
 window.renderChessRoom = function (payload, socket) {
   const { roomId, players, game } = payload;
   const myRole = window.currentRoom ? window.currentRoom.role : null;
   const flipped = myRole === 'black';
   const isPlayer = myRole === 'white' || myRole === 'black';
+
+  playChessSoundsForNewState(roomId, game);
 
   const whitePlayer = players.find((p) => p.role === 'white');
   const blackPlayer = players.find((p) => p.role === 'black');

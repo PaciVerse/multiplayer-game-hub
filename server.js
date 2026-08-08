@@ -28,7 +28,8 @@ function getRoomStatePayload(room) {
     hostId: room.hostId,
     players: room.players,
     spectators: room.spectators,
-    status: room.status
+    status: room.status,
+    chat: room.chatHistory
   };
 
   if (room.type === 'chess') {
@@ -175,6 +176,32 @@ io.on('connection', (socket) => {
     if (playerId) roomManager.leaveRoom(playerId, roomId);
     broadcastRoomList();
     broadcastRoomState(roomId);
+  });
+
+  // ----- Chat (shared across chess/checkers/trivia rooms) -----
+  socket.on('chat:send', ({ roomId, message }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room) return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    if (!playerId || !roomManager.isMemberOfRoom(room, playerId)) {
+      socket.emit('error', { message: 'You are not in this room' });
+      return;
+    }
+
+    const trimmed = (message || '').toString().trim().slice(0, 300);
+    if (!trimmed) return;
+
+    const player = roomManager.getPlayer(playerId);
+    const entry = {
+      playerId,
+      name: player ? player.name : 'Guest',
+      message: trimmed,
+      timestamp: Date.now()
+    };
+
+    roomManager.addChatMessage(roomId, entry);
+    io.to(roomId).emit('chat:message', { roomId, entry });
   });
 
   // ----- Chess-specific events -----

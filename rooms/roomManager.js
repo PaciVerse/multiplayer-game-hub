@@ -4,6 +4,7 @@ const checkersRoom = require('./checkersRoom');
 const triviaRoom = require('./triviaRoom');
 
 const DISCONNECT_GRACE_MS = 5 * 60 * 1000; // 5 minutes to reconnect before losing your seat
+const MAX_CHAT_HISTORY = 50;
 
 class RoomManager {
   constructor() {
@@ -13,9 +14,6 @@ class RoomManager {
     this.roomCounter = 1;
   }
 
-  // Called whenever a socket sends lobby:join. Creates or reuses the
-  // persistent player record identified by playerId (this survives refresh
-  // because the client stores playerId in localStorage).
   registerConnection(socketId, playerId, name) {
     let player = this.players.get(playerId);
     if (!player) {
@@ -82,7 +80,8 @@ class RoomManager {
       spectators: [], // { playerId, name, connected }
       maxPlayers,
       state,
-      status: 'waiting' // waiting | playing | finished
+      status: 'waiting', // waiting | playing | finished
+      chatHistory: [] // { playerId, name, message, timestamp }
     };
 
     this.rooms.set(id, room);
@@ -191,6 +190,25 @@ class RoomManager {
       if (p.role === roleA) p.role = roleB;
       else if (p.role === roleB) p.role = roleA;
     });
+  }
+
+  // Adds a chat message to a room's history, keeping only the most recent
+  // MAX_CHAT_HISTORY entries so memory doesn't grow unbounded.
+  addChatMessage(roomId, entry) {
+    const room = this.rooms.get(roomId);
+    if (!room) return null;
+    room.chatHistory.push(entry);
+    if (room.chatHistory.length > MAX_CHAT_HISTORY) {
+      room.chatHistory = room.chatHistory.slice(-MAX_CHAT_HISTORY);
+    }
+    return entry;
+  }
+
+  isMemberOfRoom(room, playerId) {
+    return (
+      room.players.some((p) => p.playerId === playerId) ||
+      room.spectators.some((s) => s.playerId === playerId)
+    );
   }
 
   // Called on socket disconnect. Does NOT immediately remove the player from

@@ -6,6 +6,25 @@ const socket = io({
   reconnectionDelay: 500
 });
 
+// ----- Defensive helpers -----
+function onClick(id, handler) {
+  const el = document.getElementById(id);
+  if (!el) {
+    console.warn(`[main.js] Expected element #${id} was not found in the page — skipping its click handler.`);
+    return null;
+  }
+  el.addEventListener('click', handler);
+  return el;
+}
+
+function getEl(id) {
+  const el = document.getElementById(id);
+  if (!el) {
+    console.warn(`[main.js] Expected element #${id} was not found in the page.`);
+  }
+  return el;
+}
+
 // ----- Persistent player identity (survives refresh) -----
 function getOrCreatePlayerId() {
   let id = localStorage.getItem('playerId');
@@ -19,20 +38,22 @@ function getOrCreatePlayerId() {
 const myPlayerId = getOrCreatePlayerId();
 
 // ----- Element references -----
-const nameEntry = document.getElementById('nameEntry');
-const nameInput = document.getElementById('nameInput');
-const joinLobbyBtn = document.getElementById('joinLobbyBtn');
-const lobbyPanel = document.getElementById('lobbyPanel');
-const roomList = document.getElementById('roomList');
+const nameEntry = getEl('nameEntry');
+const nameInput = getEl('nameInput');
+const joinLobbyBtn = getEl('joinLobbyBtn');
+const lobbyPanel = getEl('lobbyPanel');
+const roomList = getEl('roomList');
 const createBtns = document.querySelectorAll('.create-btn');
-const homePanel = document.getElementById('homePanel');
-const playBtn = document.getElementById('playBtn');
+const homePanel = getEl('homePanel');
+const playBtn = getEl('playBtn');
 const homeLinks = document.querySelectorAll('.back-to-home-link');
-const changeNameLink = document.getElementById('changeNameLink');
+const changeNameLink = getEl('changeNameLink');
+const roomChatPanel = getEl('roomChatPanel');
 
 // homePanel lives outside .container and is toggled separately via its own
 // 'home-hidden' class; the rest of the views live inside .container and use 'hidden'.
 const allViews = ['nameEntry', 'lobbyPanel', 'chessPanel', 'checkersPanel', 'triviaPanel'];
+const gameViews = ['chessPanel', 'checkersPanel', 'triviaPanel'];
 
 window.currentRoom = null;
 window.mySocketId = null;
@@ -41,19 +62,24 @@ let pendingLobbyJoinName = null;
 let hasJoinedLobbyOnServer = false;
 
 function showHome() {
-  homePanel.classList.remove('home-hidden');
+  if (homePanel) homePanel.classList.remove('home-hidden');
   allViews.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.add('hidden');
   });
+  if (roomChatPanel) roomChatPanel.classList.add('hidden');
 }
 
 function showView(viewId) {
-  homePanel.classList.add('home-hidden');
+  if (homePanel) homePanel.classList.add('home-hidden');
   allViews.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', id !== viewId);
   });
+  // The shared chat panel only appears alongside an actual game room.
+  if (roomChatPanel) {
+    roomChatPanel.classList.toggle('hidden', !gameViews.includes(viewId));
+  }
 }
 
 // "Home" links are only meant to be usable when you're not mid-game — if
@@ -72,10 +98,12 @@ if (changeNameLink) {
   changeNameLink.addEventListener('click', (e) => {
     e.preventDefault();
     const currentName = localStorage.getItem('playerName') || '';
-    nameInput.value = currentName;
+    if (nameInput) nameInput.value = currentName;
     showView('nameEntry');
-    nameInput.focus();
-    nameInput.select();
+    if (nameInput) {
+      nameInput.focus();
+      nameInput.select();
+    }
   });
 }
 
@@ -126,10 +154,6 @@ function setJoinButtonState(isConnecting) {
   joinLobbyBtn.textContent = isConnecting ? 'Connecting...' : 'Join Lobby';
 }
 
-// silent = true means "just register this browser with the server so a
-// mid-game refresh can reconnect automatically" — it must NOT change which
-// screen is showing. Only an explicit user action (pressing PLAY or the
-// Join Lobby button) should navigate away from the home screen.
 function joinLobby(name, silent) {
   const safeName = (name || 'Guest').toString().trim();
   if (!safeName) return;
@@ -144,27 +168,33 @@ function joinLobby(name, silent) {
   socket.emit('lobby:join', { name: safeName, playerId: myPlayerId });
 }
 
-joinLobbyBtn.addEventListener('click', () => {
-  const name = nameInput.value.trim() || 'Guest';
-  localStorage.setItem('playerName', name);
-  joinLobby(name, false);
-  showView('lobbyPanel');
-});
-
-nameInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') joinLobbyBtn.click();
-});
-
-playBtn.addEventListener('click', () => {
-  const saved = localStorage.getItem('playerName');
-  if (saved) {
-    nameInput.value = saved;
-    joinLobby(saved, false);
+if (joinLobbyBtn) {
+  joinLobbyBtn.addEventListener('click', () => {
+    const name = (nameInput ? nameInput.value.trim() : '') || 'Guest';
+    localStorage.setItem('playerName', name);
+    joinLobby(name, false);
     showView('lobbyPanel');
-  } else {
-    showView('nameEntry');
-  }
-});
+  });
+}
+
+if (nameInput) {
+  nameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && joinLobbyBtn) joinLobbyBtn.click();
+  });
+}
+
+if (playBtn) {
+  playBtn.addEventListener('click', () => {
+    const saved = localStorage.getItem('playerName');
+    if (saved) {
+      if (nameInput) nameInput.value = saved;
+      joinLobby(saved, false);
+      showView('lobbyPanel');
+    } else {
+      showView('nameEntry');
+    }
+  });
+}
 
 // On page load, if we have a saved name, silently register with the server.
 // This is what allows a mid-game refresh to reconnect straight into the
@@ -173,7 +203,7 @@ playBtn.addEventListener('click', () => {
 // tells us we actually have an active room.
 const savedName = localStorage.getItem('playerName');
 if (savedName) {
-  nameInput.value = savedName;
+  if (nameInput) nameInput.value = savedName;
   joinLobby(savedName, true);
 }
 
@@ -198,11 +228,7 @@ socket.on('lobby:joined', ({ name }) => {
   setJoinButtonState(false);
   window.mySocketId = socket.id;
   hasJoinedLobbyOnServer = true;
-  // Keep localStorage in sync in case the server trimmed/adjusted the name.
   if (name) localStorage.setItem('playerName', name);
-  // Deliberately does NOT call showView() here — navigation is driven only
-  // by explicit user actions (PLAY / Join Lobby / Change Name buttons) or by
-  // an actual room:joined event for a live game reconnect.
 });
 
 socket.on('chess:moveError', ({ message }) => {
@@ -251,6 +277,8 @@ createBtns.forEach((btn) => {
 });
 
 socket.on('lobby:rooms', (rooms) => {
+  if (!roomList) return;
+
   if (rooms.length === 0) {
     roomList.innerHTML = '<p class="empty-msg">No rooms yet. Create one above!</p>';
     return;
@@ -283,15 +311,18 @@ socket.on('room:joined', ({ roomId, type, role }) => {
 
   if (type === 'chess') {
     showView('chessPanel');
-    document.getElementById('chessRoomId').textContent = roomId;
+    const el = document.getElementById('chessRoomId');
+    if (el) el.textContent = roomId;
   }
   if (type === 'checkers') {
     showView('checkersPanel');
-    document.getElementById('checkersRoomId').textContent = roomId;
+    const el = document.getElementById('checkersRoomId');
+    if (el) el.textContent = roomId;
   }
   if (type === 'trivia') {
     showView('triviaPanel');
-    document.getElementById('triviaRoomId').textContent = roomId;
+    const el = document.getElementById('triviaRoomId');
+    if (el) el.textContent = roomId;
   }
 
   socket.emit('room:getState', { roomId });
@@ -318,9 +349,10 @@ function leaveCurrentRoom() {
   if (!window.currentRoom) return;
   socket.emit('room:leave', { roomId: window.currentRoom.roomId });
   window.currentRoom = null;
+  if (window.resetChatPanel) window.resetChatPanel();
   showView('lobbyPanel');
 }
 
-document.getElementById('chessLeaveBtn').addEventListener('click', leaveCurrentRoom);
-document.getElementById('checkersLeaveBtn').addEventListener('click', leaveCurrentRoom);
-document.getElementById('triviaLeaveBtn').addEventListener('click', leaveCurrentRoom);
+onClick('chessLeaveBtn', leaveCurrentRoom);
+onClick('checkersLeaveBtn', leaveCurrentRoom);
+onClick('triviaLeaveBtn', leaveCurrentRoom);

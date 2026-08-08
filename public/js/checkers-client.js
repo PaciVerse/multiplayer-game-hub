@@ -5,6 +5,10 @@
 
 let checkersSelected = null; // { row, col }
 
+// Tracks the last-seen state per room so we only play a sound once per
+// actual change, not on every re-render.
+let checkersSoundTracker = { roomId: null, pieceCount: null, turn: null, winner: null };
+
 function nameWithStatus(playerEntry, fallback) {
   if (!playerEntry) return fallback;
   return playerEntry.connected === false ? `${playerEntry.name} (disconnected)` : playerEntry.name;
@@ -14,11 +18,60 @@ function checkersRoleLabel(role) {
   return role === 'red' ? 'Red' : role === 'black' ? 'Black' : '';
 }
 
+function countCheckersPieces(board) {
+  let count = 0;
+  for (let r = 0; r < board.length; r++) {
+    for (let c = 0; c < board[r].length; c++) {
+      if (board[r][c]) count++;
+    }
+  }
+  return count;
+}
+
+function playCheckersSoundsForNewState(roomId, game) {
+  if (!window.GameSounds) return;
+  const currentPieceCount = countCheckersPieces(game.board);
+
+  if (checkersSoundTracker.roomId !== roomId) {
+    checkersSoundTracker = {
+      roomId,
+      pieceCount: currentPieceCount,
+      turn: game.turn,
+      winner: game.winner
+    };
+    return;
+  }
+
+  // A move happened if it's now someone else's turn, OR we're still mid a
+  // mandatory multi-jump chain (turn stays the same but a capture occurred).
+  const pieceCountDropped = currentPieceCount < checkersSoundTracker.pieceCount;
+  const turnChanged = game.turn !== checkersSoundTracker.turn;
+  const moveHappened = turnChanged || pieceCountDropped;
+
+  if (moveHappened) {
+    if (pieceCountDropped) {
+      window.GameSounds.capture();
+    } else {
+      window.GameSounds.move();
+    }
+  }
+
+  if (game.winner && !checkersSoundTracker.winner) {
+    window.GameSounds.gameOver();
+  }
+
+  checkersSoundTracker.pieceCount = currentPieceCount;
+  checkersSoundTracker.turn = game.turn;
+  checkersSoundTracker.winner = game.winner;
+}
+
 window.renderCheckersRoom = function (payload, socket) {
   const { roomId, players, game } = payload;
   const myRole = window.currentRoom ? window.currentRoom.role : null;
   const flipped = myRole === 'red'; // red sees the board flipped so their pieces are at the bottom
   const isPlayer = myRole === 'red' || myRole === 'black';
+
+  playCheckersSoundsForNewState(roomId, game);
 
   const redPlayer = players.find((p) => p.role === 'red');
   const blackPlayer = players.find((p) => p.role === 'black');
