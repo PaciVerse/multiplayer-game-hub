@@ -81,10 +81,11 @@
       </div>
     </div>
 
-    <div id="chessPanel" class="panel hidden">
-      <div class="game-header">
+    <div id="chessPanel" class="panel chess-floating hidden">
+      <div class="game-header floating-header">
         <h2>Chess — <span id="chessRoomId"></span></h2>
         <div class="game-header-actions">
+          <button id="chessViewToggleBtn" class="view-toggle-btn">🔲 2D View</button>
           <button id="chessResignBtn" class="action-btn resign-btn">Resign</button>
           <button id="chessOfferDrawBtn" class="action-btn draw-btn">Offer Draw</button>
           <button id="chessLeaveBtn">Leave Room</button>
@@ -99,7 +100,10 @@
       </div>
       <div id="chessStatus" class="game-status"></div>
       <div class="chess-layout">
-        <div id="chessBoard" class="chess-board"></div>
+        <div class="chess-board-stage">
+          <div id="chessBoard" class="chess-board hidden"></div>
+          <div id="chess3dContainer" class="chess-3d-container"></div>
+        </div>
         <div class="chess-sidebar">
           <div class="player-info">
             <p><strong>White:</strong> <span id="chessWhiteName">waiting...</span></p>
@@ -116,17 +120,21 @@
       </div>
     </div>
 
-    <div id="checkersPanel" class="panel hidden">
-      <div class="game-header">
+    <div id="checkersPanel" class="panel chess-floating hidden">
+      <div class="game-header floating-header">
         <h2>Checkers — <span id="checkersRoomId"></span></h2>
         <div class="game-header-actions">
+          <button id="checkersViewToggleBtn" class="view-toggle-btn">🔲 2D View</button>
           <button id="checkersResignBtn" class="action-btn resign-btn">Resign</button>
           <button id="checkersLeaveBtn">Leave Room</button>
         </div>
       </div>
       <div id="checkersStatus" class="game-status"></div>
       <div class="checkers-layout">
-        <div id="checkersBoard" class="checkers-board"></div>
+        <div class="chess-board-stage">
+          <div id="checkersBoard" class="checkers-board hidden"></div>
+          <div id="checkers3dContainer" class="checkers-3d-container"></div>
+        </div>
         <div class="checkers-sidebar">
           <div class="player-info">
             <p><strong>Red:</strong> <span id="checkersRedName">waiting...</span></p>
@@ -182,6 +190,11 @@
               <option value="15">15</option>
               <option value="20">20</option>
             </select>
+
+            <label class="trivia-team-toggle">
+              <input type="checkbox" id="triviaTeamModeCheckbox" />
+              Team Mode (combine scores into Team A / Team B)
+            </label>
 
             <h3>Players in Room</h3>
             <ul id="triviaJoinedListHost" class="trivia-joined-list"></ul>
@@ -244,6 +257,10 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/js/board3d-scene.js"></script>
+  <script src="/js/chess-3d.js"></script>
+  <script src="/js/checkers-3d.js"></script>
   <script src="/js/sounds.js"></script>
   <script src="/js/main.js"></script>
   <script src="/js/chess-client.js"></script>

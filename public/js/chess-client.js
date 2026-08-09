@@ -7,11 +7,10 @@ const PIECE_SYMBOLS = {
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
-let selectedSquare = null; // e.g. "e2"
-
-// Tracks the last-seen state per room so we only play a sound once per
-// actual change, not on every re-render (e.g. from selecting a square).
+let selectedSquare = null; // e.g. "e2" (used by the 2D board only)
 let chessSoundTracker = { roomId: null, historyLength: 0, wasCheck: false, wasGameOver: false };
+let chessViewMode = '3d'; // '3d' | '2d' — defaults to 3D, one click falls back to 2D
+let chess3DHandle = null;
 
 function parseFenBoard(fen) {
   const boardPart = fen.split(' ')[0];
@@ -53,8 +52,6 @@ function playChessSoundsForNewState(roomId, game) {
   if (!window.GameSounds) return;
 
   if (chessSoundTracker.roomId !== roomId) {
-    // Switched rooms — reset tracking so we don't compare against a
-    // different game's state.
     chessSoundTracker = {
       roomId,
       historyLength: game.history.length,
@@ -143,6 +140,16 @@ window.renderChessRoom = function (payload, socket) {
     socket.emit('chess:offerDraw', { roomId });
   };
 
+  // ---- View toggle (2D / 3D) ----
+  const viewToggleBtn = document.getElementById('chessViewToggleBtn');
+  if (viewToggleBtn) {
+    viewToggleBtn.textContent = chessViewMode === '3d' ? '🔲 2D View' : '🧊 3D View';
+    viewToggleBtn.onclick = () => {
+      chessViewMode = chessViewMode === '3d' ? '2d' : '3d';
+      socket.emit('room:getState', { roomId });
+    };
+  }
+
   // ---- Draw offer banner ----
   const banner = document.getElementById('chessDrawBanner');
   const bannerText = document.getElementById('chessDrawBannerText');
@@ -195,52 +202,67 @@ window.renderChessRoom = function (payload, socket) {
   });
   historyEl.scrollTop = historyEl.scrollHeight;
 
-  // ---- Board ----
-  const board = parseFenBoard(game.fen);
+  // ---- Board (2D or 3D) ----
   const boardEl = document.getElementById('chessBoard');
-  boardEl.innerHTML = '';
+  const container3D = document.getElementById('chess3dContainer');
 
-  const isMyTurn = (myRole === 'white' && game.turn === 'w') || (myRole === 'black' && game.turn === 'b');
-  const canInteract = isPlayer && isMyTurn && !game.isGameOver;
-  const legalMoves = Array.isArray(game.legalMoves) ? game.legalMoves : [];
-  const legalDestinations = selectedSquare
-    ? legalMoves.filter((move) => move.from === selectedSquare).map((move) => move.to)
-    : [];
+  if (chessViewMode === '3d' && window.Chess3D) {
+    boardEl.classList.add('hidden');
+    container3D.classList.remove('hidden');
 
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      const displayRow = flipped ? 7 - row : row;
-      const displayCol = flipped ? 7 - col : col;
-      const pieceChar = board[displayRow][displayCol];
-      const sqName = squareName(displayRow, displayCol, false);
+    if (!chess3DHandle) {
+      chess3DHandle = window.Chess3D.mount(container3D);
+    }
+    window.Chess3D.update(chess3DHandle, payload, socket, roomId);
+  } else {
+    container3D.classList.add('hidden');
+    boardEl.classList.remove('hidden');
 
-      const squareEl = document.createElement('div');
-      const isLight = (row + col) % 2 === 0;
-      squareEl.className = `chess-square ${isLight ? 'light' : 'dark'}`;
-      squareEl.dataset.square = sqName;
+    const board = parseFenBoard(game.fen);
+    boardEl.innerHTML = '';
 
-      if (pieceChar) {
-        const span = document.createElement('span');
-        const color = pieceColor(pieceChar);
-        span.className = color === 'white' ? 'piece-white' : 'piece-black';
-        span.textContent = PIECE_SYMBOLS[pieceChar];
-        squareEl.appendChild(span);
+    const isMyTurn = (myRole === 'white' && game.turn === 'w') || (myRole === 'black' && game.turn === 'b');
+    const canInteract = isPlayer && isMyTurn && !game.isGameOver;
+    const legalMoves = Array.isArray(game.legalMoves) ? game.legalMoves : [];
+    const legalDestinations = selectedSquare
+      ? legalMoves.filter((move) => move.from === selectedSquare).map((move) => move.to)
+      : [];
+
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const displayRow = flipped ? 7 - row : row;
+        const displayCol = flipped ? 7 - col : col;
+        const pieceChar = board[displayRow][displayCol];
+        const sqName = squareName(displayRow, displayCol, false);
+
+        const squareEl = document.createElement('div');
+        const isLight = (row + col) % 2 === 0;
+        squareEl.className = `chess-square ${isLight ? 'light' : 'dark'}`;
+        squareEl.dataset.square = sqName;
+
+        if (pieceChar) {
+          const span = document.createElement('span');
+          const color = pieceColor(pieceChar);
+          span.className = color === 'white' ? 'piece-white' : 'piece-black';
+          span.textContent = PIECE_SYMBOLS[pieceChar];
+          squareEl.appendChild(span);
+        }
+
+        if (canInteract) squareEl.classList.add('selectable');
+        if (selectedSquare === sqName) squareEl.classList.add('selected');
+        if (legalDestinations.includes(sqName)) {
+          squareEl.classList.add('move-target');
+          const marker = document.createElement('span');
+          marker.className = 'move-marker';
+          squareEl.appendChild(marker);
+        }
+
+        squareEl.addEventListener('click', () => {
+          handleSquareClick(sqName, pieceChar, canInteract, myRole, roomId, socket);
+        });
+
+        boardEl.appendChild(squareEl);
       }
-
-      if (canInteract) squareEl.classList.add('selectable');
-      if (selectedSquare === sqName) squareEl.classList.add('selected');
-      if (legalDestinations.includes(sqName)) {
-        squareEl.classList.add('move-target');
-        const marker = document.createElement('span');
-        marker.className = 'move-marker';
-        squareEl.appendChild(marker);
-      }
-
-      squareEl.addEventListener('click', () => {
-        handleSquareClick(sqName, pieceChar, canInteract, myRole, roomId, socket);
-      });
-
-      boardEl.appendChild(squareEl);
     }
   }
 };

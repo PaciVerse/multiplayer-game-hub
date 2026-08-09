@@ -168,6 +168,27 @@ class RoomManager {
     }
   }
 
+  // Host-initiated removal of a specific player/spectator from a room.
+  // Only intended for use pre-game (lobby state) — the caller is
+  // responsible for that check. Returns the removed player's socketId (if
+  // currently connected) so the server can force their socket to leave the
+  // Socket.IO room and notify them.
+  kickPlayer(roomId, targetPlayerId) {
+    const room = this.rooms.get(roomId);
+    if (!room) return { error: 'Room not found' };
+
+    const wasMember =
+      room.players.some((p) => p.playerId === targetPlayerId) ||
+      room.spectators.some((s) => s.playerId === targetPlayerId);
+    if (!wasMember) return { error: 'That player is not in this room' };
+
+    const targetPlayer = this.players.get(targetPlayerId);
+    const socketId = targetPlayer ? targetPlayer.socketId : null;
+
+    this.leaveRoom(targetPlayerId, roomId);
+    return { success: true, socketId };
+  }
+
   // Resets the game state for a rematch and swaps which side each player is
   // on, so the same room can be replayed fairly without recreating it.
   rematch(room) {
@@ -192,8 +213,6 @@ class RoomManager {
     });
   }
 
-  // Adds a chat message to a room's history, keeping only the most recent
-  // MAX_CHAT_HISTORY entries so memory doesn't grow unbounded.
   addChatMessage(roomId, entry) {
     const room = this.rooms.get(roomId);
     if (!room) return null;
@@ -211,9 +230,6 @@ class RoomManager {
     );
   }
 
-  // Called on socket disconnect. Does NOT immediately remove the player from
-  // their room — keeps their seat and the game state intact for a grace
-  // period so a refresh or brief connection drop doesn't cost them their spot.
   handleDisconnect(socketId, onGraceExpired) {
     const playerId = this.socketToPlayerId.get(socketId);
     this.socketToPlayerId.delete(socketId);

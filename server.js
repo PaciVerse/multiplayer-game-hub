@@ -385,7 +385,7 @@ io.on('connection', (socket) => {
   });
 
   // ----- Trivia-specific events -----
-  socket.on('trivia:start', async ({ roomId, amount, category, difficulty }) => {
+  socket.on('trivia:start', async ({ roomId, amount, category, difficulty, teamMode }) => {
     const room = roomManager.getRoom(roomId);
     if (!room || room.type !== 'trivia') return;
 
@@ -399,10 +399,11 @@ io.on('connection', (socket) => {
     const settings = {
       amount: allowedAmounts.includes(Number(amount)) ? Number(amount) : 10,
       category: category || 'any',
-      difficulty: ['easy', 'medium', 'hard'].includes(difficulty) ? difficulty : 'any'
+      difficulty: ['easy', 'medium', 'hard'].includes(difficulty) ? difficulty : 'any',
+      teamMode: !!teamMode
     };
 
-    const result = await triviaRoom.startGame(room.state, settings);
+    const result = await triviaRoom.startGame(room.state, settings, room.players);
     if (!result.success) {
       socket.emit('trivia:error', { message: result.error });
       return;
@@ -411,6 +412,65 @@ io.on('connection', (socket) => {
     room.status = 'playing';
     io.to(roomId).emit('room:state', getRoomStatePayload(room));
     scheduleQuestionTimeout(roomId);
+  });
+
+  socket.on('trivia:setTeam', ({ roomId, targetPlayerId, team }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room || room.type !== 'trivia') return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    if (!playerId || playerId !== room.hostId) {
+      socket.emit('error', { message: 'Only the host can assign teams' });
+      return;
+    }
+    if (room.status !== 'waiting') {
+      socket.emit('error', { message: 'Teams can only be changed before the game starts' });
+      return;
+    }
+
+    const result = triviaRoom.setTeam(room.state, targetPlayerId, team);
+    if (!result.success) {
+      socket.emit('error', { message: result.error });
+      return;
+    }
+
+    io.to(roomId).emit('room:state', getRoomStatePayload(room));
+  });
+
+  socket.on('trivia:kick', ({ roomId, targetPlayerId }) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room || room.type !== 'trivia') return;
+
+    const playerId = roomManager.getPlayerIdForSocket(socket.id);
+    if (!playerId || playerId !== room.hostId) {
+      socket.emit('error', { message: 'Only the host can remove players' });
+      return;
+    }
+    if (room.status !== 'waiting') {
+      socket.emit('error', { message: 'Players can only be removed before the game starts' });
+      return;
+    }
+    if (targetPlayerId === room.hostId) {
+      socket.emit('error', { message: 'The host cannot remove themself' });
+      return;
+    }
+
+    const result = roomManager.kickPlayer(roomId, targetPlayerId);
+    if (result.error) {
+      socket.emit('error', { message: result.error });
+      return;
+    }
+
+    if (result.socketId) {
+      const targetSocket = io.sockets.sockets.get(result.socketId);
+      if (targetSocket) {
+        targetSocket.leave(roomId);
+        targetSocket.emit('room:kicked', { roomId });
+      }
+    }
+
+    broadcastRoomList();
+    broadcastRoomState(roomId);
   });
 
   socket.on('trivia:answer', ({ roomId, answerIndex }) => {

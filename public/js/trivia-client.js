@@ -49,6 +49,22 @@ function colorForPlayerId(playerId) {
   return AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
 }
 
+// Handle being removed from a room by the host — bounce back to the lobby.
+if (typeof socket !== 'undefined') {
+  socket.on('room:kicked', () => {
+    alert('The host has removed you from this room.');
+    window.currentRoom = null;
+    if (window.resetChatPanel) window.resetChatPanel();
+    const allViews = ['nameEntry', 'lobbyPanel', 'chessPanel', 'checkersPanel', 'triviaPanel'];
+    allViews.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('hidden', id !== 'lobbyPanel');
+    });
+    const homePanel = document.getElementById('homePanel');
+    if (homePanel) homePanel.classList.add('home-hidden');
+  });
+}
+
 window.renderTriviaRoom = function (payload, socket) {
   const { roomId, game, hostId, players, spectators } = payload;
   const myPlayerId = window.myPlayerId;
@@ -86,13 +102,30 @@ window.renderTriviaRoom = function (payload, socket) {
   finishedEl.classList.add('hidden');
   clearInterval(triviaTimerInterval);
 
+  const teamModeCheckbox = document.getElementById('triviaTeamModeCheckbox');
+  const teamModeEnabled = teamModeCheckbox ? teamModeCheckbox.checked : false;
+
   if (game.status === 'lobby') {
     if (isHost) {
       settingsEl.classList.remove('hidden');
-      renderJoinedList('triviaJoinedListHost', players, spectators, myPlayerId);
+      renderJoinedList('triviaJoinedListHost', players, spectators, myPlayerId, {
+        socket,
+        roomId,
+        isHost: true,
+        showKick: true,
+        showTeamPicker: teamModeEnabled,
+        teamAssignments: game.teamAssignments || {}
+      });
     } else {
       waitingEl.classList.remove('hidden');
-      renderJoinedList('triviaJoinedListWaiting', players, spectators, myPlayerId);
+      renderJoinedList('triviaJoinedListWaiting', players, spectators, myPlayerId, {
+        socket,
+        roomId,
+        isHost: false,
+        showKick: false,
+        showTeamPicker: false,
+        teamAssignments: game.teamAssignments || {}
+      });
     }
   } else if (game.status === 'question' || game.status === 'reveal') {
     questionAreaEl.classList.remove('hidden');
@@ -104,13 +137,14 @@ window.renderTriviaRoom = function (payload, socket) {
     playAgainBtn.classList.toggle('hidden', !isHost);
   }
 
-  renderScoreboard(game.scoreboard, myPlayerId);
+  renderScoreboard(game, myPlayerId);
 
   document.getElementById('triviaStartBtn').onclick = () => {
     const category = document.getElementById('triviaCategory').value;
     const difficulty = document.getElementById('triviaDifficulty').value;
     const amount = document.getElementById('triviaAmount').value;
-    socket.emit('trivia:start', { roomId, category, difficulty, amount });
+    const teamMode = teamModeCheckbox ? teamModeCheckbox.checked : false;
+    socket.emit('trivia:start', { roomId, category, difficulty, amount, teamMode });
   };
 
   document.getElementById('triviaPlayAgainBtn').onclick = () => {
@@ -118,7 +152,7 @@ window.renderTriviaRoom = function (payload, socket) {
   };
 };
 
-function renderJoinedList(containerId, players, spectators, myPlayerId) {
+function renderJoinedList(containerId, players, spectators, myPlayerId, opts) {
   const el = document.getElementById(containerId);
   if (!el) return;
   el.innerHTML = '';
@@ -144,14 +178,48 @@ function renderJoinedList(containerId, players, spectators, myPlayerId) {
     li.appendChild(avatar);
 
     const label = document.createElement('span');
+    label.className = 'trivia-person-label';
     let text = person.name;
     if (person.connected === false) text += ' (disconnected)';
     if (person.isSpectator) text += ' — spectator';
     if (person.playerId === myPlayerId) text += ' (you)';
+    if (person.playerId === (opts.hostId || null)) text += ' 👑';
     label.textContent = text;
     li.appendChild(label);
 
     if (person.playerId === myPlayerId) li.classList.add('me');
+
+    // ---- Team picker (host only, team mode enabled, pre-game) ----
+    if (opts.showTeamPicker && !person.isSpectator) {
+      const currentTeam = opts.teamAssignments[person.playerId] || 'A';
+      const select = document.createElement('select');
+      select.className = 'trivia-team-select';
+      ['A', 'B'].forEach((team) => {
+        const option = document.createElement('option');
+        option.value = team;
+        option.textContent = `Team ${team}`;
+        if (team === currentTeam) option.selected = true;
+        select.appendChild(option);
+      });
+      select.addEventListener('change', () => {
+        opts.socket.emit('trivia:setTeam', { roomId: opts.roomId, targetPlayerId: person.playerId, team: select.value });
+      });
+      li.appendChild(select);
+    }
+
+    // ---- Kick button (host only, pre-game, not on self) ----
+    if (opts.showKick && opts.isHost && person.playerId !== myPlayerId) {
+      const kickBtn = document.createElement('button');
+      kickBtn.className = 'trivia-kick-btn';
+      kickBtn.textContent = '✕ Remove';
+      kickBtn.addEventListener('click', () => {
+        if (confirm(`Remove ${person.name} from this room?`)) {
+          opts.socket.emit('trivia:kick', { roomId: opts.roomId, targetPlayerId: person.playerId });
+        }
+      });
+      li.appendChild(kickBtn);
+    }
+
     el.appendChild(li);
   });
 }
@@ -175,7 +243,6 @@ function renderQuestion(game, roomId, socket, myPlayerId) {
   const alreadyAnswered = !!triviaAnsweredThisQuestion;
   const myChosenIndex = triviaAnsweredThisQuestion ? triviaAnsweredThisQuestion.answerIndex : null;
 
-  // Play correct/incorrect exactly once when a reveal starts for this question.
   if (
     game.status === 'reveal' &&
     triviaSoundTracker.lastRevealQNum !== game.currentQuestionNumber &&
@@ -237,7 +304,13 @@ function renderQuestion(game, roomId, socket, myPlayerId) {
 
   if (game.status === 'reveal' && game.roundResults && game.roundResults[myPlayerId]) {
     const mine = game.roundResults[myPlayerId];
-    answeredCountEl.textContent += mine.correct ? ` — Correct! +${mine.pointsEarned} points` : ' — Incorrect';
+    if (mine.correct) {
+      let text = ` — Correct! +${mine.pointsEarned} points`;
+      if (mine.streak > 1) text += ` (🔥 ${mine.streak} streak, +${mine.streakBonus} bonus)`;
+      answeredCountEl.textContent += text;
+    } else {
+      answeredCountEl.textContent += ' — Incorrect';
+    }
   }
 
   const fillEl = document.getElementById('triviaTimerFill');
@@ -253,8 +326,6 @@ function renderQuestion(game, roomId, socket, myPlayerId) {
       numberEl.textContent = secondsLeft;
       numberEl.classList.toggle('urgent', remaining < 5000);
 
-      // Tick once per second during the final 5 seconds, never repeating
-      // the same second twice.
       if (
         remaining > 0 &&
         remaining <= 5000 &&
@@ -276,10 +347,25 @@ function renderQuestion(game, roomId, socket, myPlayerId) {
   }
 }
 
-function renderScoreboard(scoreboard, myPlayerId) {
+function renderScoreboard(game, myPlayerId) {
   const el = document.getElementById('triviaScoreboard');
   el.innerHTML = '';
-  scoreboard.forEach((entry, idx) => {
+
+  if (game.teamMode && game.teamScoreboard) {
+    game.teamScoreboard.forEach((teamEntry) => {
+      const li = document.createElement('li');
+      li.className = `trivia-team-row team-${teamEntry.team}`;
+      li.innerHTML = `
+        <span class="trivia-team-name">Team ${teamEntry.team}</span>
+        <span class="trivia-team-members">${teamEntry.members.join(', ') || 'no players'}</span>
+        <span class="trivia-team-score">${teamEntry.score}</span>
+      `;
+      el.appendChild(li);
+    });
+    return;
+  }
+
+  game.scoreboard.forEach((entry, idx) => {
     const li = document.createElement('li');
     li.className = 'trivia-score-row';
 
@@ -296,7 +382,7 @@ function renderScoreboard(scoreboard, myPlayerId) {
 
     const name = document.createElement('span');
     name.className = 'trivia-score-name';
-    name.textContent = entry.name;
+    name.textContent = entry.name + (entry.streak > 1 ? ` 🔥${entry.streak}` : '');
     li.appendChild(name);
 
     const score = document.createElement('span');
@@ -315,8 +401,18 @@ function renderFinalBoard(game) {
   podiumEl.innerHTML = '';
   listEl.innerHTML = '';
 
+  if (game.teamMode && game.teamScoreboard) {
+    game.teamScoreboard.forEach((teamEntry, idx) => {
+      const div = document.createElement('div');
+      div.className = 'trivia-final-row';
+      div.textContent = `${idx + 1}. Team ${teamEntry.team} — ${teamEntry.score} points (${teamEntry.members.join(', ')})`;
+      listEl.appendChild(div);
+    });
+    return;
+  }
+
   const top3 = game.scoreboard.slice(0, 3);
-  const podiumOrder = [1, 0, 2]; // display order: 2nd, 1st, 3rd
+  const podiumOrder = [1, 0, 2];
   const heights = { 0: 110, 1: 80, 2: 60 };
   const medals = { 0: '🥇', 1: '🥈', 2: '🥉' };
 

@@ -1,13 +1,12 @@
 // public/js/checkers-client.js
 // Rules enforcement lives entirely on the server now (international draughts
-// is too complex to safely re-validate client-side). This file only renders
-// the board and the server-provided legalNextMoves, and forwards clicks.
+// is too complex to safely re-validate client-side). This file renders both
+// the 2D fallback board and (default) the 3D board, and forwards clicks.
 
-let checkersSelected = null; // { row, col }
-
-// Tracks the last-seen state per room so we only play a sound once per
-// actual change, not on every re-render.
+let checkersSelected = null; // { row, col } — used by the 2D board only
 let checkersSoundTracker = { roomId: null, pieceCount: null, turn: null, winner: null };
+let checkersViewMode = '3d'; // '3d' | '2d'
+let checkers3DHandle = null;
 
 function nameWithStatus(playerEntry, fallback) {
   if (!playerEntry) return fallback;
@@ -42,8 +41,6 @@ function playCheckersSoundsForNewState(roomId, game) {
     return;
   }
 
-  // A move happened if it's now someone else's turn, OR we're still mid a
-  // mandatory multi-jump chain (turn stays the same but a capture occurred).
   const pieceCountDropped = currentPieceCount < checkersSoundTracker.pieceCount;
   const turnChanged = game.turn !== checkersSoundTracker.turn;
   const moveHappened = turnChanged || pieceCountDropped;
@@ -94,6 +91,16 @@ window.renderCheckersRoom = function (payload, socket) {
     statusEl.textContent = `${checkersRoleLabel(game.turn)} to move.`;
   }
 
+  // ---- View toggle (2D / 3D) ----
+  const viewToggleBtn = document.getElementById('checkersViewToggleBtn');
+  if (viewToggleBtn) {
+    viewToggleBtn.textContent = checkersViewMode === '3d' ? '🔲 2D View' : '🧊 3D View';
+    viewToggleBtn.onclick = () => {
+      checkersViewMode = checkersViewMode === '3d' ? '2d' : '3d';
+      socket.emit('room:getState', { roomId });
+    };
+  }
+
   // ---- Resign button ----
   const resignBtn = document.getElementById('checkersResignBtn');
   const canResign = isPlayer && !game.winner && players.length >= 2;
@@ -120,60 +127,76 @@ window.renderCheckersRoom = function (payload, socket) {
     gameOverPanel.classList.add('hidden');
   }
 
-  const validFromSquares = new Set(game.legalNextMoves.map((m) => `${m.from.row},${m.from.col}`));
-  if (game.mustContinueFrom) {
-    checkersSelected = { row: game.mustContinueFrom.row, col: game.mustContinueFrom.col };
-  } else if (checkersSelected && !validFromSquares.has(`${checkersSelected.row},${checkersSelected.col}`)) {
-    checkersSelected = null;
-  }
-
-  const isMyTurn = myRole === game.turn;
-  const canInteract = isPlayer && isMyTurn && !game.winner;
-
-  const destinations = checkersSelected
-    ? game.legalNextMoves
-        .filter((m) => m.from.row === checkersSelected.row && m.from.col === checkersSelected.col)
-        .map((m) => m.to)
-    : [];
-
+  // ---- Board (2D or 3D) ----
   const boardEl = document.getElementById('checkersBoard');
-  boardEl.innerHTML = '';
+  const container3D = document.getElementById('checkers3dContainer');
 
-  for (let row = 0; row < 10; row++) {
-    for (let col = 0; col < 10; col++) {
-      const displayRow = flipped ? 9 - row : row;
-      const displayCol = flipped ? 9 - col : col;
-      const piece = game.board[displayRow][displayCol];
+  if (checkersViewMode === '3d' && window.Checkers3D) {
+    boardEl.classList.add('hidden');
+    container3D.classList.remove('hidden');
 
-      const squareEl = document.createElement('div');
-      const isLight = (row + col) % 2 === 0;
-      squareEl.className = `checkers-square ${isLight ? 'light' : 'dark'}`;
+    if (!checkers3DHandle) {
+      checkers3DHandle = window.Checkers3D.mount(container3D);
+    }
+    window.Checkers3D.update(checkers3DHandle, payload, socket, roomId);
+  } else {
+    container3D.classList.add('hidden');
+    boardEl.classList.remove('hidden');
 
-      if (piece) {
-        const pieceEl = document.createElement('div');
-        pieceEl.className = `checkers-piece piece-${piece.color}`;
-        if (piece.king) {
-          const crown = document.createElement('span');
-          crown.className = 'king-mark';
-          crown.textContent = '♛';
-          pieceEl.appendChild(crown);
+    const validFromSquares = new Set(game.legalNextMoves.map((m) => `${m.from.row},${m.from.col}`));
+    if (game.mustContinueFrom) {
+      checkersSelected = { row: game.mustContinueFrom.row, col: game.mustContinueFrom.col };
+    } else if (checkersSelected && !validFromSquares.has(`${checkersSelected.row},${checkersSelected.col}`)) {
+      checkersSelected = null;
+    }
+
+    const isMyTurn = myRole === game.turn;
+    const canInteract = isPlayer && isMyTurn && !game.winner;
+
+    const destinations = checkersSelected
+      ? game.legalNextMoves
+          .filter((m) => m.from.row === checkersSelected.row && m.from.col === checkersSelected.col)
+          .map((m) => m.to)
+      : [];
+
+    boardEl.innerHTML = '';
+
+    for (let row = 0; row < 10; row++) {
+      for (let col = 0; col < 10; col++) {
+        const displayRow = flipped ? 9 - row : row;
+        const displayCol = flipped ? 9 - col : col;
+        const piece = game.board[displayRow][displayCol];
+
+        const squareEl = document.createElement('div');
+        const isLight = (row + col) % 2 === 0;
+        squareEl.className = `checkers-square ${isLight ? 'light' : 'dark'}`;
+
+        if (piece) {
+          const pieceEl = document.createElement('div');
+          pieceEl.className = `checkers-piece piece-${piece.color}`;
+          if (piece.king) {
+            const crown = document.createElement('span');
+            crown.className = 'king-mark';
+            crown.textContent = '♛';
+            pieceEl.appendChild(crown);
+          }
+          squareEl.appendChild(pieceEl);
         }
-        squareEl.appendChild(pieceEl);
+
+        const isSelected = checkersSelected && checkersSelected.row === displayRow && checkersSelected.col === displayCol;
+        const isValidDest = destinations.some((d) => d.row === displayRow && d.col === displayCol);
+        const isSelectableFrom = canInteract && validFromSquares.has(`${displayRow},${displayCol}`);
+
+        if (isSelected) squareEl.classList.add('selected');
+        if (isValidDest) squareEl.classList.add('valid-destination');
+        if (isSelectableFrom || isValidDest) squareEl.classList.add('selectable-piece');
+
+        squareEl.addEventListener('click', () => {
+          handleCheckersClick(displayRow, displayCol, canInteract, isSelectableFrom, isValidDest, roomId, socket, game);
+        });
+
+        boardEl.appendChild(squareEl);
       }
-
-      const isSelected = checkersSelected && checkersSelected.row === displayRow && checkersSelected.col === displayCol;
-      const isValidDest = destinations.some((d) => d.row === displayRow && d.col === displayCol);
-      const isSelectableFrom = canInteract && validFromSquares.has(`${displayRow},${displayCol}`);
-
-      if (isSelected) squareEl.classList.add('selected');
-      if (isValidDest) squareEl.classList.add('valid-destination');
-      if (isSelectableFrom || isValidDest) squareEl.classList.add('selectable-piece');
-
-      squareEl.addEventListener('click', () => {
-        handleCheckersClick(displayRow, displayCol, canInteract, isSelectableFrom, isValidDest, roomId, socket, game);
-      });
-
-      boardEl.appendChild(squareEl);
     }
   }
 };

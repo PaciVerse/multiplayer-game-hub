@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>3D Board Test</title>
+  <style>
+    body { margin: 0; background: #0a0e1a; }
+    #boardContainer { width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="boardContainer"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/js/board3d-scene.js"></script>
+  <script>
+    const container = document.getElementById('boardContainer');
+    const boardSize = 8; // try 10 for the checkers-sized board
+
+    const { scene, camera, renderer } = Board3D.createScene(container, boardSize);
+    Board3D.buildBoardMesh(scene, boardSize);
+    Board3D.handleResize(container, camera, renderer);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

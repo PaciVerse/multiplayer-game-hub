@@ -824,13 +824,13 @@ button:hover {
 }
 
 .checkers-piece.piece-red {
-  color: #fffdf9;
+  color: #2e2416;
   background:
-    radial-gradient(circle at 30% 25%, #ffd1d8 0%, #ff9aa6 30%, #c84753 65%, #7b1c2b 100%);
+    radial-gradient(circle at 30% 25%, #fffdf7 0%, #f6ebc8 30%, #d4b47a 65%, #9a7549 100%);
   box-shadow:
-    inset 0 2px 3px rgba(255,255,255,0.24),
-    inset 0 -6px 8px rgba(0,0,0,0.2),
-    0 7px 12px rgba(15, 23, 42, 0.24);
+    inset 0 2px 3px rgba(255,255,255,0.5),
+    inset 0 -6px 8px rgba(0,0,0,0.18),
+    0 7px 12px rgba(15, 23, 42, 0.22);
 }
 
 .checkers-piece.piece-black {
@@ -1638,4 +1638,187 @@ button:disabled {
     border-radius: 14px 14px 0 0;
     max-height: 60vh;
   }
+}
+
+/* ============================================================
+   Phase 4 — Kick / Teams / Streaks
+   ============================================================ */
+
+.trivia-person-row {
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.trivia-person-label {
+  flex: 1;
+  min-width: 100px;
+}
+
+.trivia-team-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: #cbd5e1;
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+
+.trivia-team-toggle input {
+  width: auto;
+  margin: 0;
+}
+
+.trivia-team-select {
+  width: auto;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  margin: 0;
+  border-radius: 6px;
+}
+
+.trivia-kick-btn {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid #ef4444;
+  color: #f87171;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  border-radius: 6px;
+}
+
+.trivia-kick-btn:hover {
+  background: #ef4444;
+  color: white;
+}
+
+.trivia-team-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.trivia-team-row.team-A {
+  background: rgba(59, 130, 246, 0.15);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+}
+
+.trivia-team-row.team-B {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.trivia-team-name {
+  font-weight: 700;
+  min-width: 60px;
+}
+
+.trivia-team-members {
+  flex: 1;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.trivia-team-score {
+  font-weight: 800;
+  color: #facc15;
+}
+
+/* ============================================================
+   Phase 5 — 3D chess board container + view toggle
+   ============================================================ */
+
+.chess-3d-container {
+  width: min(100%, 560px);
+  aspect-ratio: 1;
+  border-radius: 18px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: transparent;
+}
+
+.view-toggle-btn {
+  background: linear-gradient(135deg, #3b82f6, #a855f7);
+}
+
+.view-toggle-btn:hover {
+  background: linear-gradient(135deg, #2563eb, #9333ea);
+}
+
+/* ============================================================
+   Chess "floating" layout — board sits directly on the animated
+   background instead of inside a boxed panel.
+   ============================================================ */
+
+.chess-floating {
+  background: transparent;
+  border: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  padding: 24px 8px;
+}
+
+.floating-header {
+  position: sticky;
+  top: 16px;
+  z-index: 20;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+  padding: 10px 20px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+.chess-board-stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  flex: 2;
+  min-width: 320px;
+}
+
+.chess-board-stage::before {
+  content: '';
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 70%;
+  height: 14%;
+  background: radial-gradient(ellipse at center, rgba(59, 130, 246, 0.25), transparent 70%);
+  filter: blur(20px);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.chess-3d-container {
+  width: min(100%, 640px);
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  background: transparent;
+  position: relative;
+  z-index: 1;
+}
+
+@media (max-width: 760px) {
+  .floating-header {
+    position: static;
+    border-radius: 14px;
+  }
+}
+
+/* ============================================================
+   Checkers 3D container (mirrors the chess 3D container sizing)
+   ============================================================ */
+
+.checkers-3d-container {
+  width: min(100%, 640px);
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  background: transparent;
+  position: relative;
+  z-index: 1;
 }
